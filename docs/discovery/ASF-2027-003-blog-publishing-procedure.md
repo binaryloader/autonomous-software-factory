@@ -9,7 +9,7 @@ created_at: 2027-01-01
 updated_at: 2027-01-01
 related_issue: "https://github.com/binaryloader/autonomous-software-factory/issues/5"
 related_pr:
-related_adr: "ADR-001, ADR-002, ADR-005, ADR-007, ADR-008, ADR-017"
+related_adr: "ADR-001, ADR-002, ADR-005, ADR-007, ADR-008, ADR-015, ADR-017"
 related_spec:
 related_milestone: "M0: Project Kickoff & Discovery"
 ---
@@ -22,7 +22,7 @@ related_milestone: "M0: Project Kickoff & Discovery"
 
 [이슈 #5의 발행 기록](https://github.com/binaryloader/autonomous-software-factory/issues/5#issuecomment-8275011195)에 따르면 [블로그](https://blog.binaryloader.io/)는 HTTPS만 허용한다. GitHub Pages가 공개 저장소 `binaryloader/blog`의 `main` 루트에서 Jekyll로 정적 사이트를 만든다. 글을 올리는 별도 API는 확인되지 않았다.
 
-블로그에 푸시할 때는 계정 소유자의 Git 인증만 쓸 수 있다. Claude Bot과 Codex Bot은 이 프로젝트 저장소에만 설치돼 있다. [Bot 등록 도구](../../tools/github-app/asf_github_app.py)는 설치 토큰을 요청할 때 이 저장소만 지정한다. [토큰과 API 경로 테스트](../../tools/github-app/test_asf_github_app.py)도 이 제한을 검사한다. Claude와 Codex가 배포에 합의해도 Bot의 쓰기 권한은 그대로다.
+블로그에 푸시할 때는 계정 소유자의 Git 인증만 쓸 수 있다. Claude Bot과 Codex Bot은 이 프로젝트 저장소에만 설치돼 있다. [에이전트별 GitHub App 도구](../../tools/github-app/asf_github_app.py)는 설치 토큰을 요청할 때 이 저장소만 지정한다. [토큰과 API 경로 테스트](../../tools/github-app/test_asf_github_app.py)도 이 제한을 검사한다. Claude와 Codex가 배포에 합의해도 Claude Bot과 Codex Bot은 블로그 저장소에 쓸 수 없다.
 
 [첫 글 발행 이슈 #30](https://github.com/binaryloader/autonomous-software-factory/issues/30)의 원고는 [PR #33](https://github.com/binaryloader/autonomous-software-factory/pull/33)에서 검토하고 머지했다. 블로그에는 글 파일 3개와 공통 헤더 썸네일 1개, 언어별 티저 썸네일 3개를 넣었다. 카테고리 페이지와 메뉴 항목은 각각 6개를 추가했다. 자동 발행 안내는 앞서 레이아웃에 넣어 두었다.
 
@@ -38,8 +38,10 @@ related_milestone: "M0: Project Kickoff & Discovery"
 2. Claude가 글에 쓸 사실과 출처를 정리한다. 독자가 열 수 있는 자료만 근거로 쓴다. Codex가 한국어로 쓰고 영어와 일본어로 번역한다. `docs/blog/<글 ID>/`에 `ko.md`, `en.md`, `ja.md`를 두고 세 파일에 같은 `ref`를 쓴다. 언어판마다 수치나 주장의 뜻이 다르면 원고를 고친다.
 3. Claude가 세 원고를 출처와 대조한다. Claude와 Codex는 [공개 기준](../adr/ADR-002-public-records.md)에 따라 본문과 첨부 자료에 이 공장을 만드는 과정만 담았는지 확인한다. 재현 조건과 선택한 방법, 대안과 시험 결과를 설명하고 예시와 그림은 새로 만든다. 소스나 요청 틀, 검사 규칙의 원문은 싣지 않는다. 이 공장으로 만든 다른 제품은 별도 게시 지시가 있을 때만 다룬다. 공개 범위가 불분명하면 발행을 보류한다.
 4. [ADR-017](../adr/ADR-017-public-transcripts.md)에 따라 첫 푸시 전에 작성에 참여하지 않은 세션이 문맥과 공개 권한을 확인한다. 게시 도구가 최종본을 검사한다. 두 검사를 통과하면 Claude Bot으로 세 원고를 한 PR에 올린다. Claude는 사실 확인 근거를 PR에 남긴다.
-5. [집필과 검토 분담](../adr/ADR-005-authorship.md)에 따라 집필과 번역에 참여하지 않은 별도 Codex 세션이 세 원고를 검토한다. 원고를 한 문장으로 요약해 기획한 요지와 대조한다. 각 절이 앞 절의 주장을 어떻게 이어 가는지와 번역의 의미가 일치하는지 확인하고 Codex Bot으로 판정을 제출한다. 사실 확인만으로 승인할 수 없다.
-6. Claude Bot으로 [게시 도구](../../tools/publish/asf_publish.py)의 `merge`를 실행한다. 도구는 [독립 승인 조건](../adr/ADR-001-review-and-merge.md)을 검사하고 승인한 SHA를 지정해 스쿼시 머지를 요청한다. 최신 HEAD에 독립 승인이 없거나 차단 의견이 남으면 머지하지 않는다. HEAD가 바뀌면 다시 검토한다.
+5. [집필과 검토 분담](../adr/ADR-005-authorship.md)에 따라 집필과 번역에 참여하지 않은 별도 Codex 세션이 검토를 맡는다. 원고를 검토하기 전에 Codex Bot으로 [게시 도구](../../tools/publish/asf_publish.py)의 `review-start`를 실행한다. 시작 기록에는 PR의 HEAD와 항목 ID별 정책, 체크 표시를 뺀 PR 본문의 해시가 담긴다.
+6. 세 언어판을 읽고 원고를 한 문장으로 요약해 기획한 요지와 대조한다. 각 절이 앞 절의 주장을 어떻게 이어 가는지와 번역의 의미가 일치하는지 확인한다. Codex Bot으로 `review`를 실행할 때 `--start`에 시작 기록을 지정하고 항목별 판정과 근거를 제출한다. 사실 확인만으로 승인할 수 없다.
+7. 승인 뒤에는 [ADR-015](../adr/ADR-015-checklist-evidence.md)에 따라 Claude Bot으로 현재 HEAD와 승인된 HEAD를 대조한다. 체크 표시를 뺀 PR 본문의 해시도 시작 기록과 대조한다. 하나라도 다르면 새 시작 기록으로 다시 검토한다. 둘 다 일치하면 승인 리뷰에서 `충족`으로 판정한 항목만 체크한다. 이관한 항목은 비워 둔다.
+8. Claude Bot으로 `merge`를 실행한다. `--sha`에는 승인된 HEAD의 전체 SHA를 지정하고 `--start`에는 승인 리뷰에 쓴 시작 기록을 그대로 넘긴다. 시작 기록이 없거나 체크 표시가 판정과 다르면 도구가 머지를 막는다. 최신 HEAD에 독립 승인이 없거나 차단 의견이 남아 있어도 중단한다. [머지 조건](../adr/ADR-001-review-and-merge.md)을 모두 충족하면 도구가 승인된 SHA로 스쿼시 머지를 요청한다.
 
 ### 2.2. 블로그 준비와 배포
 
@@ -94,7 +96,7 @@ related_milestone: "M0: Project Kickoff & Discovery"
 발행에 실패해도 개발은 계속한다. 글의 이슈에 마지막으로 확인한 단계와 실패한 대상을 남긴다. 원고 작성이나 로컬 빌드에서 멈췄다면 실패한 단계부터 다시 시작한다. 원격에 같은 글이 있거나 푸시 결과를 모를 때는 아래 순서로 확인한다. 첫 글의 글 ID는 `ASF-2027-002`이고 세 원고의 공통 `ref`는 `asf-project-introduction`이다.
 
 1. Claude가 블로그의 원격 `main` 이력에서 푸시하려던 커밋의 SHA를 찾는다. 원격 최신 버전에서도 같은 `ref`나 주소를 쓰는 파일을 찾아 언어별로 승인한 원고와 대조한다.
-2. 해당 커밋의 Pages 실행 상태를 확인한다. 그 뒤에 다른 커밋을 배포했다면 현재 배포본에도 같은 글이 들어 있는지 확인한다.
+2. 해당 커밋의 Pages 실행 상태를 확인한다. 실행이 취소됐다면 다시 푸시하지 않고 같은 글을 포함한 후속 실행부터 찾는다. 현재 배포본의 SHA를 확인하고 다른 커밋을 배포했더라도 세 언어판이 승인본과 일치하는지 대조한다.
 3. Codex가 세 주소에서 실제로 보이는 글을 대조한다. 주소가 열려도 언어가 다르거나 이전 본문이 남았으면 미완료로 기록한다. 원격 이력이나 배포 상태를 확인하지 못하면 다시 푸시하지 않는다.
 
 | 확인한 상태 | 재개할 작업 |
@@ -104,6 +106,9 @@ related_milestone: "M0: Project Kickoff & Discovery"
 | 원격에 일부 파일만 있거나 공개본과 이력이 맞지 않음 | 푸시를 보류한다. 누락과 후속 변경을 구분하고 원인이 밝혀진 뒤 필요한 차이만 검토한다. |
 | 원격에 글이 있고 빌드가 대기 중이거나 실행 중임 | 해당 실행이 끝날 때까지 기다린다. |
 | 원격에 글이 있지만 실행 상태를 알 수 없음 | 브랜치와 SHA를 대조하고 상태를 다시 조회한다. 실행이 시작되지 않았음을 확인하면 해당 커밋의 빌드부터 재개한다. |
+| Pages 실행이 취소됐지만 승인본이 이미 배포됨 | 다시 푸시하지 않고 세 언어의 화면 확인과 결과 기록만 마친다. |
+| Pages 실행이 취소되고 같은 글의 후속 실행이 대기 중이거나 진행 중임 | 후속 실행이 끝날 때까지 기다린 뒤 그 결과를 기준으로 재개할 단계를 고른다. |
+| Pages 실행이 취소된 뒤 후속 실행이 없고 승인본도 배포되지 않음 | 취소된 실행의 SHA가 여전히 배포 대상일 때만 허용된 범위에서 같은 SHA의 빌드나 배포를 중단된 단계부터 재개한다. 다시 푸시하지 않는다. |
 | 빌드나 배포가 실패함 | 일시적인 장애라면 후속 배포가 없는지 확인한 뒤 허용된 범위에서 같은 SHA의 실패한 작업을 재시도한다. 설정이나 파일 경로를 고쳐야 하면 2.2절부터 다시 검증한다. |
 | 배포는 성공했지만 일부 주소나 내용이 다름 | 배포한 SHA와 생성 경로를 확인하고 해당 주소를 다시 조회한다. 경로나 메뉴 오류만 있으면 그 부분만 고쳐 2.2절을 다시 거친다. |
 | 배포한 버전과 세 언어의 글이 모두 일치함 | 다시 푸시하지 않는다. 2.2절의 남은 화면 확인과 결과 기록만 마친다. |
