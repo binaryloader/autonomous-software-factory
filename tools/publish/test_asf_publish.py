@@ -3268,6 +3268,25 @@ class MergeTest(PublishCase):
                         code = stop.code if isinstance(stop.code, int) else 1
         return code, out.getvalue(), err.getvalue()
 
+    def test_merge_requires_metadata_for_both_approvers(self) -> None:
+        start = self.ready()
+        message = self.tmp / "squash.txt"
+        message.write_text(MESSAGE, encoding="utf-8")
+        args = ("merge", "claude", "7", str(message), "--sha", HEAD, "--start", str(start))
+        for agent, reason in (
+            ("claude", "no app is registered for 'claude'"),
+            ("codex", "the name of an agent's app could not be read"),
+        ):
+            path = app.metadata_path(agent)
+            saved = path.rename(self.tmp / path.name)
+            for flags in (("--dry-run",), ()):
+                with self.subTest(agent=agent, flags=flags):
+                    code, out, err = self.run_main(*args, *flags)
+                    self.assertEqual((code, out), (pub.EXIT_STOPPED, ""))
+                    self.assertIn(reason, err)
+                    self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+            saved.rename(path)
+
     def test_the_command_takes_the_message_the_commit_and_the_start_record(self) -> None:
         start = self.ready()
         message = self.tmp / "squash.txt"

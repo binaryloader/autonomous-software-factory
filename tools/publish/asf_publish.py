@@ -905,6 +905,7 @@ _DIGEST = re.compile(r"\A[0-9a-f]{64}\Z")
 _ODD_LIST = "a list from GitHub has an unexpected form"
 # Registering another app must not make its approvals count.
 MERGE_APPROVERS = ("claude", "codex")
+# The app that merges, the only branch it merges into, and the states of a review that are a verdict.
 MERGER = "claude"
 MERGE_BASE = "main"
 _VERDICTS = ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
