@@ -903,6 +903,8 @@ def _reply_list(replies: Any) -> list[dict[str, Any]]:
 _HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _DIGEST = re.compile(r"\A[0-9a-f]{64}\Z")
 _ODD_LIST = "a list from GitHub has an unexpected form"
+# Registering another app must not make its approvals count.
+MERGE_APPROVERS = ("claude", "codex")
 # The app that merges, the only branch it merges into, and the states of a review that are a verdict.
 MERGER = "claude"
 MERGE_BASE = "main"
@@ -1065,10 +1067,10 @@ class Gate:
         whole = named and len(rows) < PAGE_SIZE and any(row.get("after") == self.pull["head"] for row in rows)
         return found, whole
 
-    def agents(self) -> set[str]:
-        """The apps of the agents: only theirs is an approval that lets a merge go."""
+    def approvers(self) -> set[str]:
+        """The logins whose approvals can count toward a merge."""
         try:
-            return {f"{app.load_metadata(agent)['slug']}[bot]" for agent in app.AGENTS}
+            return {f"{app.load_metadata(agent)['slug']}[bot]" for agent in MERGE_APPROVERS}
         except (app.AppError, KeyError):
             raise PublishError("the name of an agent's app could not be read; nothing was sent") from None
 
@@ -1448,20 +1450,20 @@ class Gate:
             why.append(f"the last verdict of {asking} reviewer(s) asks for changes")
         if dismissed:
             why.append(f"the last verdict of {dismissed} reviewer(s) was dismissed")
-        # An approval counts when an agent's app gave it for this commit and had no hand in the pull request.
-        agents = self.agents()
+        # Restrict approvals only. Any reviewer's last verdict can block the merge.
+        approvers = self.approvers()
         approving = {
             reviewer: row
             for reviewer, row in sorted(last.items())
-            if reviewer in agents and row["state"] == "APPROVED" and row["commit_id"] == sha
+            if reviewer in approvers and row["state"] == "APPROVED" and row["commit_id"] == sha
         }
-        if agents <= involved:
-            why.append("every agent's app opened the pull request, made a commit of it or pushed to its branch, so none is left to approve it")
+        if approvers <= involved:
+            why.append("every designated approver opened the pull request, made a commit of it or pushed to its branch, so none is left to approve it")
         standing = [row for reviewer, row in approving.items() if whole and reviewer not in involved]
         if not standing:
             if involved & set(approving):
                 why.append("an app approved a pull request it opened, made a commit of or pushed to; that approval does not count")
-            why.append("no approval of this commit by an agent's app that had no hand in it stands")
+            why.append("no approval of this commit from a designated approver who had no hand in it")
         threads = self.threads()
         self.whole_threads(threads)
         self._judged = (last, threads)
@@ -1848,8 +1850,8 @@ def merge(pub: Publisher, agent: str, pr: int, message: str, sha: str, start_pat
     The message is checked like any text that leaves. Then everything the
     merge rests on is read from GitHub in this run: that the pull request
     is open and goes into the default branch, that its head is the commit
-    named, that an agent's app approved that commit which neither opened
-    the pull request, made a commit of it nor pushed to its branch, that
+    named, that a designated approver approved that commit without opening
+    the pull request, making a commit of it or pushing to its branch, that
     no reviewer's last verdict stands against it, that every
     thread was answered and none that must be fixed is open, and that the
     body and its boxes are the ones the approval judged. Last of all the
