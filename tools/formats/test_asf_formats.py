@@ -15,6 +15,7 @@ import io
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -669,6 +670,23 @@ class VersionsTest(unittest.TestCase):
         with self.assertRaises(fmt.FormatError):
             fmt.Library.load(self.root)
 
+    def test_what_a_version_forbids_is_refused_when_the_checker_cannot_use_it(self) -> None:
+        wrong: list[Any] = [None, {}, [], "a", {"elsewhere": ["a"]}, {"anywhere": []}, {"anywhere": [""]}, {"anywhere": "a"}, {"anywhere": [1]}, {"anywhere": ["("]}, {"opening": ["("]}]
+        if sys.version_info >= (3, 11):
+            # A flag for the whole pattern is fine alone and is refused where the checker puts the pattern.
+            wrong.append({"opening": ["(?i)abc"]})
+        for value in wrong:
+            shutil.rmtree(self.root)
+            shutil.copytree(FORMATS.root.parent, self.root)
+            self.change("v2/common.json", lambda d: d.update(forbidden=value))
+            with self.assertRaises(fmt.FormatError, msg=repr(value)):
+                fmt.Library.load(self.root)
+        # A version that names nothing of the kind is read as before.
+        shutil.rmtree(self.root)
+        shutil.copytree(FORMATS.root.parent, self.root)
+        self.change("v2/common.json", lambda d: d.pop("forbidden"))
+        self.assertEqual(fmt.Library.load(self.root).check("inline", INLINE_2.replace("두 조건이 한", "두 조건이 <b> 한"), INLINE_FACTS, new=True), [])
+
     def test_a_version_cannot_be_loaded_without_the_ones_before_it(self) -> None:
         with self.assertRaises(fmt.FormatError):
             fmt.Formats.load(self.root / "v2")
@@ -884,6 +902,33 @@ class SecondVersionTest(unittest.TestCase):
         # The first version reads both as it did.
         for text in ("[메모]: README.md", "[](https://x.com)", "![ ](test.png)"):
             self.assertEqual(conditions("review", review(later=text), REVIEW_FACTS), [], text)
+
+    def test_a_name_that_breaks_off_at_the_end_of_a_line_is_kept_out(self) -> None:
+        scope = "회의록과 두 README를 대조했다."
+        elsewhere = lambda text: latest("review", review_2().replace(scope, text), REVIEW_FACTS_2)
+        # A name may go on in the next line. One backslash left at the end of the first closes nothing.
+        for text in ("[메모\\\n근거]: README.md", "> 1. [메모\\\n>    근거]: README.md", "- > - [메모\\\n      근거]: README.md"):
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        # A name of nothing but the break of a line shows as little as an empty one.
+        for text in ("문장 [\n ](README.md) 끝", "문장 ![\n](test.png) 끝", "문장 [\\\n](README.md) 끝", "> 문장 [\n> ](README.md) 끝"):
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        for text in ("배열 a[0]을 읽었다.", "a[i] < b[j]", "[메모](README.md)를 대조했다."):
+            self.assertEqual(elsewhere(text), [], text)
+
+    def test_a_block_that_a_line_leaves_is_not_left_out_as_the_code_of_a_proposal(self) -> None:
+        # Inside the item of the proposal, a line that is not indented as far as the item ends the block on the page.
+        left = "\n\n  ```text\n  first\n[메모]: README.md\n  ```"
+        self.assertEqual(latest("inline", INLINE_2 + left, INLINE_FACTS), ["unexpected_line"])
+        self.assertEqual(latest("inline", INLINE_2 + left.replace("[메모]: README.md", "List<T>"), INLINE_FACTS), ["unexpected_line"])
+        # A block that stays in the item, or that opens outside it, is code to its closing fence.
+        whole = (
+            "\n\n  ```html\n  <details>\n  [메모]: README.md\n  ```",
+            "\n\n  ```html\n  <details>\n\n    <!-- 주석\n  ```",
+            "\n\n```html\n<details>\n  <!-- 주석\n[메모]: README.md\n```",
+            "\n\n ```html\n<details>\n[메모]: README.md\n ```",
+        )
+        for block in whole:
+            self.assertEqual(latest("inline", INLINE_2 + block, INLINE_FACTS), [], block)
 
     def test_a_comment_and_the_replies_hold_no_markup_outside_the_block_of_a_proposal(self) -> None:
         self.assertEqual(latest("inline", INLINE_2, INLINE_FACTS), [])

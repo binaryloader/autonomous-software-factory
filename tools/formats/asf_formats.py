@@ -105,6 +105,13 @@ _LISTED = re.compile(r"\s*(?:(?:[-*+\u2022]|[0-9]+[.)])(?:\s|\[)|\[[ xX]?\](?!\(
 
 # The marks of lists and quotes a line may stand under, one after another, before what it says.
 _MARKS = r"[ \t]*(?:(?:[-*+\u2022]|[0-9]{1,9}[.)])[ \t]+|>[ \t]*)*"
+# A list item, up to where what it says begins.
+_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)]) {1,4}(?=\S)")
+
+
+def _forbidden(where: str, text: str) -> "re.Pattern[str]":
+    """A pattern of what a text may not hold, compiled the way the checker uses it."""
+    return re.compile(_MARKS + f"(?:{text})") if where == "opening" else re.compile(text)
 
 
 def listed(line: Line) -> bool:
@@ -272,8 +279,8 @@ class Formats:
         self._fact_types = {name: kind for kind, names in common["fact_types"].items() for name in names}
         # What a text of this version may not hold: a rendered page would hide it, or hide what comes after it.
         forbidden = common.get("forbidden", {})
-        self._nowhere = [re.compile(text) for text in forbidden.get("anywhere", [])]
-        self._no_opening = [re.compile(_MARKS + f"(?:{text})") for text in forbidden.get("opening", [])]
+        self._nowhere = [_forbidden("anywhere", text) for text in forbidden.get("anywhere", [])]
+        self._no_opening = [_forbidden("opening", text) for text in forbidden.get("opening", [])]
 
     @classmethod
     def load(cls, root: Path = DEFAULT_FORMATS, base: Optional["Formats"] = None) -> "Formats":
@@ -326,13 +333,14 @@ class Formats:
     @staticmethod
     def _forbidden_ok(common: dict[str, Any]) -> None:
         """What the texts may not hold is given as patterns: ones that stand nowhere in a line, and ones that open none."""
-        forbidden = common.get("forbidden")
-        if forbidden is None:
+        if "forbidden" not in common:
             return
+        forbidden = common["forbidden"]
         fine = isinstance(forbidden, dict) and bool(forbidden) and set(forbidden) <= {"anywhere", "opening"}
         fine = fine and all(isinstance(texts, list) and texts and all(isinstance(text, str) and text for text in texts) for texts in forbidden.values())
         try:
-            fine = fine and all(re.compile(text) for texts in forbidden.values() for text in texts)
+            # Each is compiled the way it is used: one that is fine alone may not be where the checker puts it.
+            fine = fine and all(_forbidden(where, text) for where, texts in forbidden.items() for text in texts)
         except re.error:
             fine = False
         if not fine:
@@ -505,9 +513,11 @@ class Formats:
         A line is held to this however it is written: in a code span, a code
         fence or a quote as well, for the reason the fold's tags are. The
         lines the format itself writes are left out: the three lines of the
-        fold, and the one code block of a proposal. A line that something
-        was already found on is not reported again. A kind taken from the
-        version before is read as that version reads it.
+        fold, and the one code block of a proposal. A block that a line
+        leaves before its closing fence is not all code on the page, so
+        none of it is left out. A line that something was already found on
+        is not reported again. A kind taken from the version before is
+        read as that version reads it.
         """
         if kind not in self.own or not (self._nowhere or self._no_opening):
             return []
@@ -515,7 +525,10 @@ class Formats:
         fold = spec.get("fold")
         taken = {finding.place for finding in found}
         out: list[Finding] = []
-        for line in _take_block(spec, lines)[0]:
+        block = _block_at(spec, lines)
+        if block is not None and _stays(lines, *block):
+            lines = lines[: block[0] + 1] + lines[block[2] + 1 :]
+        for line in lines:
             if line.place in taken or (fold is not None and _fold_line(self, fold, line)):
                 continue
             if self.holds(line.text) or any(one.match(line.text) for one in self._no_opening):
@@ -1260,8 +1273,23 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
     the definition says so, one blank line may stand before the block.
     """
     block = spec.get("proposal_block")
-    if block is None:
+    found = _block_at(spec, lines)
+    if block is None or found is None:
         return lines, []
+    at, start, end = found
+    opening = _FENCE.match(lines[start].text)
+    assert opening is not None
+    named = re.fullmatch(block["info_pattern"], opening.group(2).strip()) is not None
+    filled = any(not line.blank for line in lines[start + 1 : end]) or not block["require_content"]
+    findings = [] if named and filled else [Finding(lines[start].place, "unexpected_line")]
+    return lines[: at + 1] + lines[end + 1 :], findings
+
+
+def _block_at(spec: dict[str, Any], lines: list[Line]) -> Optional[tuple[int, int, int]]:
+    """Where the code block of a proposal stands: the last fixed line, the opening fence and the closing one."""
+    block = spec.get("proposal_block")
+    if block is None:
+        return None
     last = Template(spec["lines"][-1])
     at = next((index for index, line in enumerate(lines) if not line.inert and last.starts(line.text)), None)
     start = None if at is None else at + 1
@@ -1269,20 +1297,35 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
         start += 1
     opening = _FENCE.match(lines[start].text) if start is not None and start < len(lines) and lines[start].inert else None
     if at is None or start is None or opening is None:
-        return lines, []
+        return None
     fence = opening.group(1)
-    end = None
     for index in range(start + 1, len(lines)):
         closing = _FENCE.match(lines[index].text)
         if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence) and not closing.group(2).strip():
-            end = index
-            break
-    if end is None:
-        return lines, []
-    named = re.fullmatch(block["info_pattern"], opening.group(2).strip()) is not None
-    filled = any(not line.blank for line in lines[start + 1 : end]) or not block["require_content"]
-    findings = [] if named and filled else [Finding(lines[start].place, "unexpected_line")]
-    return lines[: at + 1] + lines[end + 1 :], findings
+            return at, start, index
+    return None
+
+
+def _stays(lines: list[Line], at: int, start: int, end: int) -> bool:
+    """Whether a code block that opens inside the list item of the proposal stays in it to its closing fence.
+
+    On the page a line that is not indented as far as what the item says
+    ends the item, and the block with it: what comes after is no longer
+    code. A block that opens outside the item holds every line up to its
+    closing fence.
+    """
+    item = _ITEM.match(lines[at].text)
+    if item is None:
+        return True
+    width = len(item.group(0))
+
+    def depth(line: Line) -> int:
+        text = line.text.expandtabs(4)
+        return len(text) - len(text.lstrip(" "))
+
+    if depth(lines[start]) < width:
+        return True
+    return all(line.blank or depth(line) >= width for line in lines[start + 1 : end + 1])
 
 
 def _body_inline(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> tuple[list[Finding], dict[str, Any]]:

@@ -968,5 +968,49 @@
     "expected": [
       "unexpected_line"
     ]
+  },
+  {
+    "name": "제안 코드 블록의 목록을 벗어난 줄에 쓴 링크 참조 정의",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n\n  ```text\n  first\n[메모]: README.md\n  ```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "제안 목록 안에 들여 쓴 코드 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n\n  ```html\n  <details>\n  [메모]: README.md\n  ```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
   }
 ]
