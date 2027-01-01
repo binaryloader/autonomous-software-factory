@@ -1,0 +1,263 @@
+[
+  {
+    "name": "수정 확인",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": []
+  },
+  {
+    "name": "미해결 답글 허용",
+    "body": "미해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: 대조 순서가 불분명하다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": []
+  },
+  {
+    "name": "같은 이슈로 이관",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "proposed_issue": 101,
+      "issues": [
+        101
+      ]
+    },
+    "expected": []
+  },
+  {
+    "name": "이전 HEAD",
+    "body": "해결 | HEAD [89abcde](https://github.com/binaryloader/autonomous-software-factory/commit/89abcdef0123456789abcdef0123456789abcdef)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "stale_head"
+    ]
+  },
+  {
+    "name": "재검토 이후 변경",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "stale_head"
+    ]
+  },
+  {
+    "name": "다른 PR",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 104,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "wrong_thread"
+    ]
+  },
+  {
+    "name": "다른 리뷰어",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "wrong_thread"
+    ]
+  },
+  {
+    "name": "이관 대상 변경",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "proposed_issue": 28,
+      "issues": [
+        101
+      ]
+    },
+    "expected": [
+      "issue_mismatch"
+    ]
+  },
+  {
+    "name": "후속 이슈가 없음",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "proposed_issue": 101,
+      "issues": []
+    },
+    "expected": [
+      "unknown_issue"
+    ]
+  },
+  {
+    "name": "이관 링크 누락",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "missing_issue"
+    ]
+  },
+  {
+    "name": "HEAD 링크 누락",
+    "body": "해결 | HEAD \n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {},
+    "expected": [
+      "missing_commit"
+    ]
+  },
+  {
+    "name": "근거 생략",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)",
+    "facts": {},
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "허용하지 않은 상태",
+    "body": "완료 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "원래 리뷰어 조회 누락",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "facts_missing"
+    ]
+  },
+  {
+    "name": "리뷰어 끝줄",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {},
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "해결만 적은 첫 줄",
+    "body": "해결\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "missing_commit"
+    ]
+  },
+  {
+    "name": "판정 없이 근거부터 시작",
+    "body": "근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "판정 없이 후속 이슈부터 시작",
+    "body": "후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "후속 이슈 순서 오류",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n근거: 별도 검사로 다룰 수 있다.\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "후속 이슈 중복",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "빈 후속 이슈 줄",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n후속 이슈:\n근거: 별도 검사로 다룰 수 있다.",
+    "facts": {},
+    "expected": [
+      "missing_issue"
+    ]
+  }
+]

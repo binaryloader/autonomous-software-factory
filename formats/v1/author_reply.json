@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "kind": "author_reply",
+  "cases": {
+    "반영": "반영 | {commit}",
+    "미반영": "미반영 | {text}",
+    "이관": "이관 | {issue}"
+  },
+  "scope": "첫 줄에 처리 결과만 있으면 해당 틀에서 빠진 필드로 판정한다. 커밋은 missing_commit, 이슈는 missing_issue, 미반영 사유는 unexpected_line이다.",
+  "lines": [
+    "근거: {evidence}"
+  ],
+  "footer": false,
+  "shared_conditions": [
+    "unexpected_line",
+    "invalid_footer",
+    "facts_missing",
+    "missing_evidence",
+    "missing_commit",
+    "missing_issue",
+    "unknown_issue",
+    "wrong_thread"
+  ],
+  "role_actor": "PR을 연 App",
+  "conditions": {
+    "unknown_commit": {
+      "layer": "facts",
+      "needs": [
+        "commits"
+      ],
+      "rule": "반영한 커밋이 이 PR의 커밋 목록에 없다."
+    }
+  }
+}

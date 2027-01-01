@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "kind": "pr_checklist",
+  "sections": [
+    [
+      "리뷰 요청",
+      true
+    ]
+  ],
+  "row": "- [{mark}] {id} | {policy} | {text}",
+  "mark": [
+    " ",
+    "x"
+  ],
+  "policy": [
+    "필수",
+    "이관 가능"
+  ],
+  "transferable_policy": "이관 가능",
+  "footer": false,
+  "shared_conditions": [
+    "unexpected_line",
+    "invalid_footer",
+    "facts_missing",
+    "missing_section",
+    "duplicate_section",
+    "missing_id",
+    "duplicate_id"
+  ],
+  "scope": "번호가 붙은 리뷰 요청 절 하나만 검사한다. 다음 절 직전까지 첫 항목 앞에만 안내 문단을 허용한다. 체크 항목은 연속해서 쓴다.",
+  "conditions": {
+    "invalid_mark": {
+      "layer": "facts",
+      "needs": [
+        "checked_ids"
+      ],
+      "rule": "체크한 ID 집합이 checked_ids와 다르다. 생성과 검토 요청 때는 빈 배열을 넘긴다. 승인 뒤에는 검토 요청과 HEAD 및 체크 표시를 제외한 본문을 대조한 뒤 충족한 ID만 넘긴다."
+    },
+    "reused_id": {
+      "layer": "facts",
+      "needs": [
+        "retired_ids"
+      ],
+      "rule": "이 PR에서 삭제한 ID를 다시 썼다."
+    }
+  }
+}
