@@ -19,6 +19,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -87,7 +88,50 @@ PATCH = "@@ -1,3 +1,4 @@\n 첫 줄\n-옛 줄\n+새 줄\n+더한 줄\n 끝 줄\n@
 PATCH_NO_NEWLINE = "@@ -1 +1,2 @@\n-옛 끝\n\\ No newline at end of file\n+새 끝\n+더한 끝"
 
 
-def summary(verdict: str = "의견", head: str = HEAD, rows: Any = (("R1", "충족"), ("R2", "충족")), later: str = "없다.") -> str:
+OPEN_RESULTS = ("미충족", "미확인", "이관")
+
+
+def summary(
+    verdict: str = "의견", head: str = HEAD, rows: Any = (("R1", "충족"), ("R2", "충족")), later: str = "없다.", must: int = 0, asks: Any = ()
+) -> str:
+    """A summary of the latest version: what is not met comes first and what is met is folded."""
+    row = lambda name, result: f"- {name} | {result} | 근거를 확인했다"
+    count = {result: sum(1 for _, got in rows if got == result) for result in OPEN_RESULTS}
+    lines = ["## 1. 판정", "", f"{verdict} | HEAD {commit_link(head)}", ""]
+    lines += [f"검토 항목 {len(rows)}개 중 미충족 {count['미충족']}개, 미확인 {count['미확인']}개, 이관 {count['이관']}개예요."]
+    lines += [f"이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 {must}건이에요."]
+    lines += [f"- {ask}" for ask in asks]
+    lines += ["", "## 2. 검토 항목별 판정", ""]
+    shown = [row(name, result) for wanted in OPEN_RESULTS for name, result in rows if result == wanted]
+    shown += [row(name, result) for name, result in rows if result not in OPEN_RESULTS + ("충족",)]
+    met = [row(name, result) for name, result in rows if result == "충족"]
+    if shown:
+        lines += shown + [""]
+    if met:
+        lines += ["<details>", f"<summary>충족 {len(met)}개</summary>", ""] + met + ["", "</details>", ""]
+    lines += ["## 3. 확인한 범위", "", "변경 전체를 읽었다.", "", "## 4. 실행한 검사", "", "테스트를 실행했다."]
+    lines += ["", "## 5. 다음 PR로 미룰 항목", "", later, "", FOOTER]
+    return "\n".join(lines)
+
+
+def inline(text: str = "설명이 코드와 다르다.", must: bool = False, block: str = "") -> str:
+    first = f"머지 전 수정 {'필수' if must else '선택'} | 심각도 {'높음' if must else '낮음'}"
+    return f"{first}\n\n- 문제: {text}\n- 근거: 해당 줄을 읽었다.\n- 제안: 설명을 코드에 맞춘다.{block}"
+
+
+def settled(word: str = "해결", head: str = HEAD, issue: int = 0, why: str = "고친 줄을 확인했다.") -> str:
+    follow = f"- 후속 이슈: {issue_link(issue)}\n" if issue else ""
+    return f"{word} | HEAD {commit_link(head)}\n\n{follow}- 근거: {why}"
+
+
+def answered(how: str = "반영", what: str = "", why: str = "지적한 줄을 고쳤다.") -> str:
+    return f"{how} | {what or commit_link(HEAD)}\n\n- 근거: {why}"
+
+
+# The same texts in the first version: what was posted before the second one came in.
+
+
+def summary_1(verdict: str = "의견", head: str = HEAD, rows: Any = (("R1", "충족"), ("R2", "충족")), later: str = "없다.") -> str:
     lines = ["## 1. 판정", "", f"{verdict} | HEAD {commit_link(head)}", "", "## 2. 검토 항목별 판정", ""]
     lines += [f"- {name} | {result} | 근거를 확인했다" for name, result in rows]
     lines += ["", "## 3. 확인한 범위", "", "변경 전체를 읽었다.", "", "## 4. 실행한 검사", "", "테스트를 실행했다."]
@@ -95,17 +139,17 @@ def summary(verdict: str = "의견", head: str = HEAD, rows: Any = (("R1", "충�
     return "\n".join(lines)
 
 
-def inline(text: str = "설명이 코드와 다르다.", must: bool = False, block: str = "") -> str:
+def inline_1(text: str = "설명이 코드와 다르다.", must: bool = False, block: str = "") -> str:
     first = f"심각도 {'높음' if must else '낮음'} | 머지 전 수정 {'필수' if must else '선택'}"
     return f"{first}\n문제: {text}\n근거: 해당 줄을 읽었다.\n제안: 설명을 코드에 맞춘다.{block}"
 
 
-def settled(word: str = "해결", head: str = HEAD, issue: int = 0, why: str = "고친 줄을 확인했다.") -> str:
+def settled_1(word: str = "해결", head: str = HEAD, issue: int = 0, why: str = "고친 줄을 확인했다.") -> str:
     follow = f"\n후속 이슈: {issue_link(issue)}" if issue else ""
     return f"{word} | HEAD {commit_link(head)}{follow}\n근거: {why}"
 
 
-def answered(how: str = "반영", what: str = "", why: str = "지적한 줄을 고쳤다.") -> str:
+def answered_1(how: str = "반영", what: str = "", why: str = "지적한 줄을 고쳤다.") -> str:
     return f"{how} | {what or commit_link(HEAD)}\n근거: {why}"
 
 
@@ -362,6 +406,8 @@ class Hub(support.FakeGitHub):
 
     def seed_root(self, pr: int, number: int, body: str, login: str = CODEX_LOGIN) -> dict[str, Any]:
         made = {"on": pr, "id": number, "body": body, "user": {"login": login}, "html_url": f"https://github.com/{app.REPO}/x/{number}"}
+        # GitHub names the review a comment came with in every row. This one came with none that a test hands in.
+        made["pull_request_review_id"] = None
         self.roots.append(made)
         return made
 
@@ -1238,6 +1284,23 @@ class ReviewTest(PublishCase):
         self.assertEqual(self.hub.requests, [])
 
 
+FORMATS_ROOT = Path(pub.fmt.DEFAULT_ROOT)
+
+
+def first_version() -> Any:
+    """The definitions as they were while the first version was the only one."""
+    return pub.fmt.Library([pub.fmt.Formats.load(FORMATS_ROOT / "v1")])
+
+
+def twofold(tmp: Path, kind: str) -> Any:
+    """Definitions whose second version reads `kind` as the first one does, so that one text follows both."""
+    root = tmp / f"twofold-{kind}"
+    shutil.copytree(FORMATS_ROOT, root)
+    spec = json.loads((root / "v1" / f"{kind}.json").read_text(encoding="utf-8"))
+    (root / "v2" / f"{kind}.json").write_text(json.dumps({**spec, "version": 2}, ensure_ascii=False), encoding="utf-8")
+    return pub.fmt.Library.load(root)
+
+
 class GateTest(PublishCase):
     """The formats as the commands hold texts to them, with the gate as it is."""
 
@@ -1527,7 +1590,10 @@ class GateTest(PublishCase):
         start = self.start()
         blocked = [("summary", "facts | approval_blocked")]
         # Its own comment that must be fixed.
-        self.assertEqual(self.caught(lambda: self.judge(self.approval(comments=[self.at(body=inline(must=True))]), start)), blocked)
+        own = [self.at(body=inline(must=True))]
+        self.assertEqual(self.caught(lambda: self.judge(self.approval(body=summary("승인", must=1), comments=own), start)), blocked)
+        # A summary that does not own up to that comment is wrong about it as well.
+        self.assertEqual(self.caught(lambda: self.judge(self.approval(comments=own), start)), blocked + [("summary", "facts | comment_count_mismatch")])
         self.judge(self.approval(comments=[self.at()]), start)
         # Its own reply closes a thread, or leaves it open.
         self.thread(501)
@@ -1718,6 +1784,182 @@ class GateTest(PublishCase):
         self.assertEqual(found[0], ("inline comment 2", "facts | invalid_location"))
         self.assertTrue(found[1:] and all(target == "inline comment 3" and not shown.startswith("facts") for target, shown in found[1:]))
 
+    # The two versions side by side
+
+    def test_a_comment_of_the_first_version_is_answered_in_the_latest(self) -> None:
+        start = self.start()
+        root = self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        before = dict(root)
+        one = lambda body: [{"comment_id": 501, "body": body}]
+        report = self.answer("claude", one(answered()), dry_run=False)
+        self.assertEqual([sent["result"] for sent in report["sent"]], ["sent"])
+        report = self.answer("codex", one(settled()), start, dry_run=False)
+        self.assertEqual([sent["result"] for sent in report["sent"]], ["sent"])
+        self.assertEqual([reply["body"] for reply in self.hub.review_comments], [answered(), settled()])
+        # The comment is as it was: every write was a reply to it.
+        self.assertEqual(self.hub.roots, [before])
+        self.assertTrue(all(sent["path"].endswith("/pulls/7/comments/501/replies") for sent in self.sent_writes()))
+        # With the reviewer's last word in the latest version the thread is closed for an approval.
+        self.judge(self.approval(), start)
+        # The other way round: the words of the first version are read, and are no longer written.
+        self.thread(502)
+        self.hub.seed_reply(7, 502, answered_1())
+        found = self.caught(lambda: self.answer("codex", [{"comment_id": 502, "body": settled_1()}], start))
+        self.assertTrue(found and {target for target, _ in found} == {"reply 1"})
+        self.answer("codex", [{"comment_id": 502, "body": settled()}], start)
+
+    def test_a_text_about_to_be_sent_follows_the_latest_version_of_its_kind(self) -> None:
+        start = self.start()
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.thread(502, must=False)
+        still = [{"comment_id": 501, "body": settled("미해결")}]
+        # One text of each kind in the latest version: all of them go through.
+        self.judge(self.good(comments=[self.at()], thread_replies=still), start)
+        self.answer("claude", [{"comment_id": 501, "body": answered()}, {"comment_id": 502, "body": answered("미반영", "설명을 그대로 둔다")}])
+        # The same texts with one of the first version among them: none of them leaves.
+        mixed = (
+            ("summary", self.good(body=summary_1(), comments=[self.at()], thread_replies=still)),
+            ("inline comment 2", self.good(comments=[self.at(), self.at(body=inline_1())], thread_replies=still)),
+            ("reply 1", self.good(comments=[self.at()], thread_replies=[{"comment_id": 501, "body": settled_1("미해결")}])),
+        )
+        for target, spec in mixed:
+            found = self.caught(lambda: self.judge(spec, start, dry_run=False))
+            self.assertTrue(found and {name for name, _ in found} == {target}, (target, found))
+        both = [{"comment_id": 501, "body": answered()}, {"comment_id": 502, "body": answered_1("미반영", "설명을 그대로 둔다")}]
+        found = self.caught(lambda: self.answer("claude", both, dry_run=False))
+        self.assertTrue(found and {name for name, _ in found} == {"reply 2"}, found)
+        self.assertEqual((self.hub.reviews, len(self.hub.review_comments), self.sent_writes()), ([], 1, []))
+
+    def test_a_summary_counts_the_rows_and_the_comments_of_its_own_review(self) -> None:
+        start = self.start()
+        rows = (("R1", "미충족"), ("R2", "미확인"))
+        said = lambda **how: summary("수정 후 승인", **{"rows": rows, **how})
+        must = self.at(body=inline(must=True))
+        send = lambda body, comments=(): self.judge(self.good("수정 후 승인", "REQUEST_CHANGES", body=body, comments=list(comments)), start)
+        codes = lambda body, comments=(): [shown.split(" | ")[-1] for _, shown in self.caught(lambda: send(body, comments))]
+        send(said(must=1), [must])
+        # A comment that may be left as it is does not count.
+        send(said(must=1), [must, self.at()])
+        send(said())
+        # How many rows are not met or not known is read from the rows.
+        self.assertEqual(codes(said(must=1).replace("미충족 1개", "미충족 2개"), [must]), ["count_mismatch"])
+        self.assertEqual(codes(said(must=1).replace("미확인 1개", "미확인 0개"), [must]), ["count_mismatch"])
+        # How many comments must be fixed is read from the comments this review sends.
+        self.assertEqual(codes(said(), [must]), ["comment_count_mismatch"])
+        self.assertEqual(codes(said(must=2), [must]), ["comment_count_mismatch"])
+        self.assertEqual(codes(said(must=1)), ["comment_count_mismatch"])
+        self.assertEqual(codes(said(must=1), [self.at()]), ["comment_count_mismatch"])
+        # What is not met comes before what is not known, and each in the order the body asks for it.
+        first, second = "- R1 | 미충족 | 근거를 확인했다", "- R2 | 미확인 | 근거를 확인했다"
+        swapped = said().replace(first, "<one>").replace(second, first).replace("<one>", second)
+        self.assertEqual(codes(swapped), ["row_order"])
+        both = (("R2", "미충족"), ("R1", "미충족"))
+        self.assertEqual(codes(said(rows=both)), ["request_order"])
+        send(said(rows=both[::-1]))
+        # Only what was met is folded.
+        folded = said(rows=(("R1", "미충족"), ("R2", "충족")))
+        send(folded)
+        row = "- R2 | 충족 | 근거를 확인했다"
+        bare = folded.replace(f"<details>\n<summary>충족 1개</summary>\n\n{row}\n\n</details>\n\n", f"{row}\n\n")
+        self.assertNotEqual(bare, folded)
+        self.assertTrue(codes(bare))
+
+    def test_every_item_asked_for_is_judged_once_on_either_side_of_the_fold(self) -> None:
+        start = self.start()
+        rows = (("R1", "미충족"), ("R2", "충족"))
+        said = lambda rows: summary("수정 후 승인", rows=rows)
+        send = lambda body: self.judge(self.good("수정 후 승인", "REQUEST_CHANGES", body=body), start)
+        codes = lambda body: [shown.split(" | ")[-1] for _, shown in self.caught(lambda: send(body))]
+        send(said(rows))
+        # An item left out among the rows that are shown, and one left out of the folded block.
+        self.assertEqual(codes(said(rows[1:])), ["id_set_mismatch"])
+        self.assertEqual(codes(said(rows[:1])), ["id_set_mismatch"])
+        # The same item on both sides of the fold.
+        twice = said(rows).replace("- R2 | 충족 | 근거를 확인했다", "- R1 | 충족 | 근거를 확인했다")
+        self.assertNotEqual(twice, said(rows))
+        self.assertEqual(codes(twice), ["duplicate_id"])
+        # A tag of the fold in what a row says, in backticks that are escaped or not. Its name alone folds nothing.
+        for tag in ("\\`<details><summary>근거</summary>확인했다</details>\\`", "`<details>`"):
+            wrapped = said(rows).replace("- R2 | 충족 | 근거를 확인했다", f"- R2 | 충족 | 태그 {tag}")
+            self.assertEqual(codes(wrapped), ["unexpected_line"], tag)
+        send(said(rows).replace("- R2 | 충족 | 근거를 확인했다", "- R2 | 충족 | `details` 블록과 `summary` 제목을 확인했다"))
+
+    def test_a_text_that_follows_two_versions_stops_a_review(self) -> None:
+        start = self.start()
+        self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 501, answered_1())
+        self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN)
+        spec = self.approval()
+        given = self.tmp / "twofold.json"
+        given.write_text(json.dumps(spec), encoding="utf-8")
+        # Read by the one version each text follows, the thread is closed.
+        self.judge(spec, start)
+        # The author's reply is not the last word of the thread, and nothing is read from it: it is told apart all the same.
+        for kind in ("inline", "author_reply", "reviewer_reply"):
+            with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
+                self.fresh()
+                with self.assertRaises(pub.fmt.Undecided):
+                    pub.submit_review(self.publisher(), "codex", 7, spec, self.record, (), start)
+                self.assertFalse(self.record.exists())
+                code, out, err = self.run_main("review", "codex", "7", str(given), "--start", str(start))
+                self.assertEqual((code, out), (pub.EXIT_STOPPED, ""), kind)
+                self.assertIn("more than one version", err)
+            self.assertEqual((self.sent_writes(), self.hub.reviews), ([], []), kind)
+
+    def test_a_text_that_follows_two_versions_stops_a_review_whatever_the_review_says(self) -> None:
+        start = self.start()
+        self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 501, answered_1())
+        self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN)
+        # A comment that is not among the ones that must be fixed, and a thread nobody answered.
+        self.hub.seed_root(7, 502, inline_1(), CODEX_LOGIN)
+        rows = (("R1", "미충족"), ("R2", "충족"))
+        asking = self.good("수정 후 승인", "REQUEST_CHANGES", body=summary("수정 후 승인", rows=rows, must=1), comments=[self.at(body=inline(must=True))])
+        saying = self.good(comments=[self.at()])
+        answers = [{"comment_id": 502, "body": settled("미해결")}]
+        # The new comment that must be fixed settles that the review blocks. The threads are read all the same.
+        for spec in (asking, saying):
+            self.judge(spec, start)
+        self.answer("codex", answers, start)
+        for kind in ("inline", "author_reply", "reviewer_reply"):
+            with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
+                for spec in (asking, saying):
+                    self.fresh()
+                    with self.assertRaises(pub.fmt.Undecided):
+                        pub.submit_review(self.publisher(), "codex", 7, spec, self.record, (), start)
+                    self.assertFalse(self.record.exists())
+                self.fresh()
+                with self.assertRaises(pub.fmt.Undecided):
+                    pub.post_replies(self.publisher(), "codex", 7, answers, self.record, (), start)
+                self.assertFalse(self.record.exists())
+            self.assertEqual((self.sent_writes(), self.hub.reviews), ([], []), kind)
+
+    def test_replies_that_left_before_the_second_version_are_not_written_again(self) -> None:
+        start = self.start()
+        self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 501, answered_1())
+        earlier = self.approval(body=summary_1("승인"), thread_replies=[{"comment_id": 501, "body": settled_1()}])
+        mine = lambda: [row["body"] for row in self.hub.review_comments if row["user"]["login"] == CODEX_LOGIN]
+        # While the first version was the only one the reply left and the verdict did not arrive.
+        self.fresh()
+        kept = self.record
+        self.hub.trouble[self.hub.writes + 2] = "down"
+        with mock.patch.object(pub, "_formats", return_value=first_version()):
+            with self.assertRaises(pub.PublishError):
+                pub.submit_review(self.publisher(), "codex", 7, earlier, kept, (), start)
+        self.assertEqual((mine(), self.hub.reviews), ([settled_1()], []))
+        # The same job after the second version came in: its texts are of the first one, so none of them leaves.
+        writes = len(self.sent_writes())
+        with self.assertRaises(pub.Misformed) as stop:
+            pub.submit_review(self.publisher(), "codex", 7, earlier, kept, (), start)
+        self.assertEqual({target for target, _ in stop.exception.findings}, {"summary", "reply 1"})
+        self.assertEqual((len(self.sent_writes()), mine()), (writes, [settled_1()]))
+        # What is left is written in the latest version as a job of its own. The reply that is there is read, not sent.
+        self.judge(self.approval(), start, dry_run=False)
+        self.assertEqual((mine(), [one["state"] for one in self.hub.reviews]), ([settled_1()], ["APPROVED"]))
+        self.assertEqual(self.hub.reviews[0]["body"], summary("승인"))
+
     def test_a_hash_inside_a_code_block_stays_as_it_was_written(self) -> None:
         start = self.start()
         short = OLDER[:7]
@@ -1840,6 +2082,43 @@ class GateTest(PublishCase):
             for text in (free, None, checked):
                 self.stopped(lambda: edit(method, path, {"body": text}), "unexpected form")
         self.hub.bodiless = False
+
+    def test_an_edit_through_call_keeps_the_version_the_text_followed(self) -> None:
+        def edit(path: str, text: str) -> dict[str, Any]:
+            self.fresh()
+            return pub.call(self.publisher(), "claude", "PATCH" if "/comments/" in path else "PUT", path, {"body": text}, self.record)
+
+        def refused(path: str, text: str, name: str) -> None:
+            found = self.caught(lambda: edit(path, text))
+            self.assertTrue(found and {target for target, _ in found} == {name}, (path, found))
+
+        old, new = self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN), self.hub.seed_root(7, 502, inline(must=True), CODEX_LOGIN)
+        mine = self.hub.seed_reply(7, 501, answered_1()), self.hub.seed_reply(7, 502, answered())
+        theirs = self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN), self.hub.seed_reply(7, 502, settled(), CODEX_LOGIN)
+        pairs = (
+            (old["id"], inline_1("다시 적은 설명이다.", must=True), new["id"], inline("다시 적은 설명이다.", must=True)),
+            (mine[0]["id"], answered_1("미반영", "고치지 않는다"), mine[1]["id"], answered("미반영", "고치지 않는다")),
+            (theirs[0]["id"], settled_1("미해결"), theirs[1]["id"], settled("미해결")),
+        )
+        for first, first_text, latest, latest_text in pairs:
+            # A text is corrected in the version it was written in, and is not moved to the other one.
+            edit(f"/pulls/comments/{first}", first_text)
+            edit(f"/pulls/comments/{latest}", latest_text)
+            refused(f"/pulls/comments/{first}", latest_text, "comment")
+            refused(f"/pulls/comments/{latest}", first_text, "comment")
+        for number, body in ((3001, summary_1()), (3002, summary())):
+            self.hub.reviews.append({"on": 7, "id": number, "body": body, "state": "COMMENTED", "commit_id": HEAD, "user": {"login": CODEX_LOGIN}})
+        edit("/pulls/7/reviews/3001", summary_1(later="없다."))
+        edit("/pulls/7/reviews/3002", summary(later="없다."))
+        refused("/pulls/7/reviews/3001", summary(), "summary")
+        refused("/pulls/7/reviews/3002", summary_1(), "summary")
+        # A text that follows two versions is not given one of them for the edit.
+        with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, "inline")):
+            self.fresh()
+            sent = len(self.sent_writes())
+            with self.assertRaises(pub.fmt.Undecided):
+                pub.call(self.publisher(), "claude", "PATCH", f"/pulls/comments/{old['id']}", {"body": inline_1(must=True)}, self.record)
+            self.assertEqual(len(self.sent_writes()), sent)
 
     def test_the_body_of_a_pull_request_keeps_its_format_by_the_path_of_an_issue_as_well(self) -> None:
         def edit(path: str, body: Any, dry_run: bool = False) -> dict[str, Any]:
@@ -2463,6 +2742,112 @@ class MergeTest(PublishCase):
         self.hub.seed_reply(7, 601, settled("이관 동의", issue=12), CODEX_LOGIN)
         self.held(start, "thread 601", nothing)
 
+    # The two versions side by side
+
+    def test_a_comment_and_its_last_word_are_each_read_by_their_own_version(self) -> None:
+        start = self.ready()
+        open_ = "a comment that must be fixed before the merge is open"
+        # A comment of the latest version whose reviewer settled it in the first one, before the second came in.
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled_1(head=OLDER), CODEX_LOGIN)
+        self.held(start, open_)
+        self.hub.seed_reply(7, 501, settled_1("미해결"), CODEX_LOGIN)
+        self.held(start, open_)
+        self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN)
+        self.passes(start)
+        # And a comment of the first version settled in the latest one.
+        self.hub.seed_root(7, 502, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 502, answered_1())
+        self.held(start, open_)
+        self.hub.seed_reply(7, 502, settled(head=OLDER), CODEX_LOGIN)
+        self.held(start, open_)
+        self.hub.seed_reply(7, 502, settled(), CODEX_LOGIN)
+        self.passes(start)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+
+    def test_a_text_that_follows_two_versions_stops_the_merge(self) -> None:
+        start = self.ready()
+        self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 501, answered_1())
+        self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN)
+        self.passes(start)
+        message = self.tmp / "message.txt"
+        message.write_text(MESSAGE, encoding="utf-8")
+        # The author's reply is not the last word of the thread, and nothing is read from it: it is told apart all the same.
+        for kind in ("inline", "author_reply", "reviewer_reply"):
+            with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
+                for dry_run in (True, False):
+                    with self.assertRaises(pub.fmt.Undecided):
+                        self.merge(start, dry_run=dry_run)
+                code, out, err = self.run_main("merge", "claude", "7", str(message), "--sha", HEAD, "--start", str(start))
+                self.assertEqual((code, out), (pub.EXIT_STOPPED, ""), kind)
+                self.assertIn("more than one version", err)
+            self.assertEqual(self.hub.sent("PUT", self.merge_path), [], kind)
+
+    def test_an_approval_judges_every_item_once_on_either_side_of_the_fold(self) -> None:
+        start = self.started()
+        rows = (("R1", "충족"), ("R2", "이관"))
+        handed = f"- R2 | {issue_link(12)} | 다음 작업에서 다룬다"
+        approval = self.reviewed(start, rows=rows, later=handed)
+        self.hub.pull_body = checked_off("R1")
+        self.passes(start)
+        whole = approval["body"]
+        wrong = "the approval does not hold as it stands: "
+        # An item left out among the rows that are shown, and one left out of the folded block.
+        approval["body"] = summary("승인", rows=rows[:1])
+        self.held(start, wrong + "facts | id_set_mismatch")
+        approval["body"] = summary("승인", rows=rows[1:], later=handed)
+        self.held(start, wrong + "facts | id_set_mismatch")
+        # The same item on both sides of the fold.
+        approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", "- R2 | 충족 | 근거를 확인했다")
+        self.assertNotEqual(approval["body"], whole)
+        self.assertTrue(any(reason.startswith(wrong) and reason.endswith("duplicate_id") for reason in self.held(start)))
+        # A tag of the fold in what a row says, in backticks that are escaped or not. Its name alone folds nothing.
+        for tag in ("\\`<details><summary>근거</summary>확인했다</details>\\`", "`<details>`"):
+            approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", f"- R1 | 충족 | 태그 {tag}")
+            self.assertNotEqual(approval["body"], whole)
+            self.assertTrue(any(reason.startswith(wrong) and reason.endswith("unexpected_line") for reason in self.held(start)), tag)
+        approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", "- R1 | 충족 | `details` 블록과 `summary` 제목을 확인했다")
+        self.assertNotEqual(approval["body"], whole)
+        self.passes(start)
+        approval["body"] = whole
+        self.passes(start)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+
+    def test_an_approval_counts_the_comments_that_came_with_it(self) -> None:
+        start = self.ready()
+        approval = self.hub.reviews[-1]
+        # A comment that must be fixed and came with the approval itself: the approval said there was none.
+        self.hub.seed_root(7, 501, inline(must=True), CODEX_LOGIN)["pull_request_review_id"] = approval["id"]
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        self.held(start, "the approval does not hold as it stands: facts | comment_count_mismatch")
+        # The same comment from an earlier review does not count against it, and neither does one that came with no review.
+        self.hub.roots[-1]["pull_request_review_id"] = approval["id"] + 1000
+        self.passes(start)
+        self.hub.roots[-1]["pull_request_review_id"] = None
+        self.passes(start)
+
+    def test_a_comment_that_does_not_say_which_review_it_came_with_holds_an_approval_that_counts(self) -> None:
+        start = self.ready()
+        untold = "which review a comment that must be fixed came with cannot be told"
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        self.passes(start)
+        # The row leaves the review out: the comment may be one the approval came with, and the approval counted none.
+        del self.hub.roots[-1]["pull_request_review_id"]
+        self.assertEqual(self.held(start), [untold + ", so what the approval counts cannot be read against it"])
+        # A comment that need not be fixed is not counted, whatever review it came with.
+        self.hub.roots[-1]["body"] = inline()
+        self.passes(start)
+        self.hub.roots[-1]["body"] = inline(must=True)
+        # An approval of the first version counts no comments, so nothing is read against the review of one.
+        self.hub.reviews[-1]["body"] = summary_1("승인")
+        self.passes(start)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+
     def test_a_lookup_that_fails_or_comes_back_incomplete_sends_nothing(self) -> None:
         start = self.ready()
         self.thread(501)
@@ -2865,7 +3250,7 @@ class MergeTest(PublishCase):
         self.assertEqual((code, out), (pub.EXIT_BLOCKED, ""))
         reasons = ("1 review thread(s) have no reply", "a comment that must be fixed before the merge is open", "the approval does not hold as it stands: facts | approval_blocked")
         self.assertEqual(err, "".join(f"  {reason}\n" for reason in reasons) + "blocked: the merge waits for 3 reason(s); nothing was sent\n")
-        self.assertNotIn(inline(must=True).split("\n")[1], err)
+        self.assertNotIn(inline(must=True).split("\n")[2], err)
         self.hub.roots.clear()
         code, out, err = self.run_main(*args, "--dry-run")
         self.assertEqual((code, err, json.loads(out)["dry_run"]), (pub.EXIT_OK, "", True))

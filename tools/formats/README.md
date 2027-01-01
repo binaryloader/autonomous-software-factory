@@ -4,18 +4,51 @@
 
 ## 1. 명령
 
-저장소 루트에서 실행한다. 기본 정의는 [formats/v1](../../formats/v1)에 있다. 다른 정의를 쓰려면 명령 앞에 `--formats`로 버전 폴더를 지정한다.
+저장소 루트에서 실행한다. 기본값인 `--formats formats`는 [형식 정의 폴더](../../formats)의 버전을 `v1`부터 차례로 읽는다. 각 버전은 바뀐 종류만 정의하고 나머지는 앞 버전에서 가져온다.
 
 ```sh
 python3 -B tools/formats/asf_formats.py cases
 python3 -B tools/formats/asf_formats.py --formats formats/v1 cases
 ```
 
-`cases`는 가상 사례 135건을 하나씩 검사한다. 검사에서 나온 조건 이름과 `expected`에 적힌 조건 이름을 집합으로 비교한다. 모두 일치하면 전체 사례 수와 불일치 수를 JSON으로 출력한다. 차단해야 하는 글이 예상대로 차단돼도 사례는 통과한다.
+첫 명령은 v1 사례 135건과 v2 사례 183건을 각 버전의 정의로 검사한다. 검사에서 나온 조건 이름과 `expected`에 적힌 조건 이름을 집합으로 비교한다. 오류의 순서와 반복 횟수는 비교하지 않는다. 차단할 글을 예상대로 차단한 경우도 일치한 것으로 센다.
 
-### 1.1. 본문만 검사하기
+```json
+{
+  "cases": 318,
+  "differing": 0
+}
+```
 
-`check` 뒤에 종류와 UTF-8 본문 파일을 지정한다. `--body-only`와 `--facts` 중 하나를 골라야 한다.
+두 번째 명령은 v1만 읽어 135건을 검사한다. 버전 폴더를 직접 지정하면 다른 버전을 읽지 않는다. `--formats formats/v2`만 지정하면 리뷰 요약에 필요한 v1의 `pr_checklist` 정의가 없어 종료 코드 `3`으로 중단한다.
+
+### 1.1. 본문과 버전 확인하기
+
+`check` 뒤에 종류와 UTF-8 본문 파일을 지정한다. `--body-only`와 `--facts` 중 하나를 고른다. 두 방식 모두 `--new`를 붙일 수 있다.
+
+```sh
+python3 -B tools/formats/asf_formats.py check inline comment.md --body-only
+python3 -B tools/formats/asf_formats.py check inline comment.md --body-only --new
+```
+
+첫 명령은 `inline`을 직접 정의한 버전마다 본문을 검사한다. 한 버전만 통과하면 그 버전으로 읽는다. 둘 이상이면 `3`으로 중단한다. 어느 버전에도 맞지 않으면 오류가 가장 적은 버전의 진단을 보여 주고 `1`로 끝낸다. 오류 수가 같으면 더 최신 버전의 진단을 보여 준다.
+
+두 번째 명령은 새로 게시할 글을 검사한다. `--new`는 불러온 정의 중 해당 종류의 최신 버전만 쓴다. 기본 설정에서 v1 인라인 의견은 첫 명령만 통과한다. 새 인라인 의견, 작성자 답글, 리뷰어 답글, 리뷰 요약은 v2로 검사하고 PR 검토 항목은 v1로 검사한다.
+
+성공하면 JSON의 `version`에 적용한 버전 번호가 나온다. v2 인라인 의견을 본문만 검사한 결과는 다음과 같다.
+
+```json
+{
+  "kind": "inline",
+  "version": 2,
+  "layers": [
+    "body"
+  ],
+  "findings": 0
+}
+```
+
+### 1.2. 사실과 대조하기
 
 예를 들어 `request.md`에 다음 본문이 있다고 가정한다.
 
@@ -30,8 +63,6 @@ python3 -B tools/formats/asf_formats.py check pr_checklist request.md --body-onl
 ```
 
 이 글은 제목과 항목의 형식이 맞아 통과한다. R1을 체크할 근거가 있는지는 이 단계에서 알 수 없다.
-
-### 1.2. 사실과 대조하기
 
 검토 결과로 확인한 항목과 사용을 중단한 ID가 모두 없다면 `facts.json`은 다음과 같다.
 
@@ -53,7 +84,7 @@ python3 -B tools/formats/asf_formats.py check pr_checklist request.md --facts fa
 blocked: 1 place(s) do not follow the format
 ```
 
-`--facts`를 쓰면 JSON 파일을 읽고 본문을 먼저 검사한다. 본문에서 오류가 나오면 사실 대조는 생략한다. 대조할 때 필요한 값이 빠졌거나 자료형이 맞지 않으면 `facts_missing`을 낸다. 조회하지 못한 목록을 빈 배열로 채우면 항목이 없다고 확인한 것으로 읽히므로 해당 키를 생략한다.
+`--facts`를 쓰면 JSON 파일을 읽고 본문을 먼저 검사한다. 본문으로 버전을 정한 뒤 그 버전으로만 사실을 대조한다. 본문에서 오류가 나오면 사실 대조는 생략한다. 대조할 때 필요한 값이 빠졌거나 자료형이 맞지 않으면 `facts_missing`을 낸다. 조회하지 못한 목록을 빈 배열로 채우면 항목이 없다고 확인한 것으로 읽히므로 해당 키를 생략한다.
 
 ## 2. 종류별 대조 자료
 
@@ -67,20 +98,33 @@ blocked: 1 place(s) do not follow the format
 | `author_reply` | 스레드 정보와 반영한 커밋이 속한 PR의 `commits` 또는 이관할 이슈를 확인할 `issues` |
 | `reviewer_reply` | 스레드 정보와 `reviewed_head`, `head`, 이관에 동의할 때는 `proposed_issue`와 `issues` |
 
+v2 리뷰 요약의 대조 자료에는 아래 두 값을 더 넣는다. 본문 검사에서는 1절의 검토 항목 수와 접기 블록 제목의 수를 2절의 판정별 항목 수와 대조한다. 수가 다르면 `count_mismatch`를 낸다. 미충족, 미확인, 이관 순서나 충족 항목의 위치가 틀리면 `row_order`를 낸다.
+
+| v2 대조 자료 | 값 | 불일치 조건 |
+| --- | --- | --- |
+| `requested` | PR 본문에 적힌 순서대로 나열한 ID 배열 | 같은 판정 안에서 순서가 다르면 `request_order` |
+| `blocking_comments` | 이번 리뷰의 수정 필수 인라인 의견 수를 나타내는 0 이상의 정수 | 요약과 다르면 `comment_count_mismatch` |
+
+`requested`에는 `policies`의 모든 ID가 한 번씩 있어야 한다. 중복이나 누락이 있거나 다른 ID가 들어가면 대조 자료가 불완전하므로 `facts_missing`을 낸다. 요약 본문은 접기 블록 안팎을 합쳐 같은 ID를 두 번 쓰면 `duplicate_id`를 낸다. 본문 검사를 통과해도 ID 집합이 `policies`와 다르면 `id_set_mismatch`를 낸다.
+
+다음 조건에 쓰는 값은 해당할 때만 넣는다.
+
 - 두 답글 모두 요청한 PR 번호 `pr`과 원래 스레드의 `thread_pr`, 답글 대상 `reply_to`와 최초 의견의 `root_id`, 게시 주체 `actor`와 해당 역할의 `role_actor`를 각각 대조한다.
 - `author_reply`에서 미반영 사유를 적을 때는 스레드 정보만 필요하다. `commits`는 전체 SHA의 배열이다.
-- 리뷰 판정이 `APPROVE`에 대응할 때만 머지 전에 고쳐야 할 의견이 남았는지 `blocking`으로 확인한다. 값이 `true`면 `approval_blocked`를 낸다. 값이 없거나 불리언이 아니면 `facts_missing`을 낸다.
+- 리뷰 판정이 `APPROVE`에 대응할 때만 머지 전에 고쳐야 할 의견이 남았는지 `blocking`으로 확인한다. 값이 `true`면 `approval_blocked`를 낸다. v2에서는 요약 1절에만 남긴 수정 요청도 승인을 막는다. `blocking`이 없거나 불리언이 아니면 `facts_missing`을 낸다.
 - 리뷰 요약에서 이관한 항목이 있으면 `issues`가 필요하다. `issues`는 PR을 제외하고 확인한 이슈 번호의 배열이다. `proposed_issue`는 작성자가 제안한 번호이며 제안이 없음을 확인했다면 `null`이다.
 - 위치는 파일 경로와 양의 정수 줄 번호, `LEFT` 또는 `RIGHT`를 담은 배열이다. 예를 들어 `["README.md", 9, "RIGHT"]`는 변경 후 9줄을 가리킨다.
 
-입력에 쓸 값과 자료형은 [공통 정의](../../formats/v1/common.json)의 `fact_types`와 [종류별 사례](../../formats/v1/cases)에서 확인한다. 검사기는 전달받은 자료의 완전성이나 근거 문장의 사실 여부까지 확인하지 않는다.
+입력에 쓸 값과 자료형은 [v1](../../formats/v1/common.json)과 [v2](../../formats/v2/common.json)의 `fact_types`와 버전별 사례([v1](../../formats/v1/cases), [v2](../../formats/v2/cases))에서 확인한다. 검사기는 전달받은 자료의 완전성이나 근거 문장의 사실 여부까지 확인하지 않는다.
 
 ### 2.1. 게시 도구에서 본문 읽기
 
-[게시 도구](../publish/README.md)는 `Formats.load()`로 읽은 정의를 검토 시작부터 판정 제출까지 다음과 같이 사용한다.
+[게시 도구](../publish/README.md)는 `Library.load()`로 읽은 정의를 검토 시작부터 판정 제출까지 다음과 같이 사용한다.
 
-- `Formats.read_body(kind, body)`는 사실 대조 없이 본문에서 찾은 오류 목록과 읽어 낸 필드를 돌려준다. 오류가 있으면 일부 필드가 빠질 수 있으므로 결과를 판정에 쓰지 않는다. `pr_checklist`에서는 ID별 체크 표시인 `marks`와 정책인 `policies`를 얻는다.
-- `Formats.without_marks(body)`는 리뷰 요청 절에서 항목으로 읽은 줄의 체크 표시를 지운다. `[ ]`와 `[x]`는 모두 `[]`가 된다. 다른 절이나 코드 블록, 인용문에 있는 상자는 그대로 둔다. 줄바꿈은 LF로 통일하고 마지막 줄바꿈 하나와 각 줄 끝의 공백은 무시한다.
+- `Library.of(kind, body)`는 본문에 맞는 버전의 `Formats`를 돌려준다. 맞는 버전이 없으면 `None`을 돌려주고 여럿이면 `Undecided`를 낸다. `call`은 이 방법으로 기존 글을 고칠 때 쓸 정의를 찾는다.
+- `Library.check()`와 `Library.read_body()`에 `new=True`를 주면 해당 종류의 최신 정의로만 검사한다.
+- `Library.read_body(kind, body)`는 사실 대조 없이 본문에서 찾은 오류 목록과 읽어 낸 필드를 돌려준다. 오류가 있으면 일부 필드가 빠질 수 있으므로 결과를 판정에 쓰지 않는다. `pr_checklist`에서는 ID별 체크 표시인 `marks`와 정책인 `policies`를 얻는다.
+- `Library.without_marks(body)`는 리뷰 요청 절에서 항목으로 읽은 줄의 체크 표시를 지운다. `[ ]`와 `[x]`는 모두 `[]`가 된다. 다른 절이나 코드 블록, 인용문에 있는 상자는 그대로 둔다. 줄바꿈은 LF로 통일하고 마지막 줄바꿈 하나와 각 줄 끝의 공백은 무시한다.
 - `fenced(body)`는 `body.split("\n")`의 각 줄에 불리언 하나를 돌려준다. 코드 블록의 시작 줄과 끝 줄을 포함해 블록 안에서만 참이다. 닫는 줄이 없으면 본문 끝까지 참이다.
 
 인라인 의견의 `required_blocking`은 머지 전 수정이 필수인 값을 지정한다. 리뷰어 답글의 `settled_resolution`은 해결을 뜻하는 값을 지정한다. 이 값이 `transfer_resolution`과 같으면 정의를 읽을 때 중단한다.
@@ -94,9 +138,13 @@ blocked: 1 place(s) do not follow the format
 | `2` | 명령줄 인자가 잘못됐다. 예를 들어 두 검사 옵션을 함께 지정했다. |
 | `3` | 검사할 수 없어 중단했다. 예를 들어 종류를 모르거나 파일을 읽지 못했거나 정의가 서로 맞지 않는다. |
 
-`check`가 차단한 경우 표준 오류에서 `line N`은 본문의 줄 번호를 가리킨다. `body`는 본문 전체에 해당하는 오류이고 `facts`는 사실 대조에서 나온 오류다. 일치하지 않은 본문은 출력하지 않는다. `cases`가 차단한 경우에는 종류와 사례 순번, 예상한 조건과 실제 조건을 출력한다.
+`check`가 차단한 경우 표준 오류에서 `line N`은 본문의 줄 번호를 가리킨다. `body`는 본문 전체에 해당하는 오류이고 `facts`는 사실 대조에서 나온 오류다. 일치하지 않은 본문은 출력하지 않는다. `cases`가 차단한 경우에는 버전과 종류, 사례 순번, 예상한 조건과 실제 조건을 출력한다. 버전 폴더를 직접 지정하면 버전 표시는 뺀다.
 
-리뷰 요약에서 절 번호나 제목의 순서가 처음 어긋난 줄에 `section_order`를 표시한다. 예를 들어 [리뷰 사례](../../formats/v1/cases/review.json) 9번은 3절과 4절의 제목이 뒤바뀌어 `line 10 | section_order`가 나온다.
+리뷰 요약에서 절 번호나 제목의 순서가 처음 어긋난 줄에 `section_order`를 표시한다. 예를 들어 [v1 리뷰 사례](../../formats/v1/cases/review.json) 9번은 3절과 4절의 제목이 뒤바뀌어 `line 10 | section_order`가 나온다.
+
+v2 리뷰 요약에서는 [2절 끝의 접기 블록](../../formats/README.md#12-리뷰-요약)을 이루는 세 줄 외에 `details`나 `summary`의 여는 태그 또는 닫는 태그가 나오면 `unexpected_line`을 낸다. 판정 근거와 다른 절의 본문도 검사한다. 대소문자를 바꾸거나 속성을 붙여도 같은 태그로 본다.
+
+인라인 코드와 인용문, 코드 블록 안에 쓴 접기 태그도 차단한다. 백틱을 역슬래시로 이스케이프해도 마찬가지다. 꺾쇠 없이 `details`나 `summary`처럼 이름만 적으면 통과한다. v1 요약에는 이 검사를 적용하지 않는다.
 
 ## 4. 테스트
 
@@ -104,6 +152,6 @@ blocked: 1 place(s) do not follow the format
 python3 -B -m unittest discover -s tools/formats -p 'test_asf_formats.py'
 ```
 
-단위 테스트 44개는 전체 사례 외에 오류가 표시되는 위치와 정의 사이의 관계, 명령줄 결과를 확인한다. 값 목록 여섯 개의 순서를 하나씩 뒤집고 각 변경 뒤에 전체 사례를 다시 실행한다.
+단위 테스트 61개는 전체 사례 외에 오류가 표시되는 위치와 정의 사이의 관계, 명령줄 결과를 확인한다. 두 버전에 모두 정의한 네 종류의 통과 사례를 다른 버전으로도 검사한다. 다른 버전의 본문 검사까지 통과하는 사례가 있으면 테스트가 실패한다.
 
 PR의 첫 검토 항목 앞과 리뷰 요약 5절에서 `[X](README.md)`로 시작하는 문단은 허용한다. `[X] 설명`처럼 목록 기호 없이 체크 상자를 쓰면 `unexpected_line`을 낸다. 두 위치에서 각각 통과 사례와 차단 사례를 한 쌍으로 시험한다.
