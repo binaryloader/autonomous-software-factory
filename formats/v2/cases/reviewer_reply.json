@@ -330,5 +330,77 @@
       "missing_evidence",
       "unexpected_line"
     ]
+  },
+  {
+    "name": "근거 하위 항목의 닫지 않은 HTML 주석",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - ADR-015에서 두 대조의 대상을 확인했다.\n  - <!-- 재검토 조건도 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 하위 항목에 쓴 링크 참조 정의",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - ADR-015에서 두 대조의 대상을 확인했다.\n  - [메모]: README.md",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 하위 항목의 대체 텍스트가 빈 이미지",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - ADR-015에서 두 대조의 대상을 확인했다.\n  - ![](test.png)",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "이관 동의 근거의 HTML 표기",
+    "body": "이관 동의 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 후속 이슈: [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n- 근거: <b>별도 검사</b>로 다룰 수 있다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "proposed_issue": 101,
+      "issues": [
+        101
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
   }
 ]

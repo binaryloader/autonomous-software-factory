@@ -15,6 +15,11 @@ version before it. A text is read by the one version it follows: texts
 that are already posted keep their version, and a text that follows two
 versions at once stops the check.
 
+A version may name what its texts may not hold: markup that a rendered
+page would hide, or that would hide what comes after it. The checker does
+not render a text. It holds the text as it is written to those patterns,
+and leaves out only the lines the format itself writes.
+
 A condition belongs to one of two layers. Body conditions need nothing but
 the text. Facts conditions compare the text with values the caller looked
 up, such as the head of the pull request or the ids under review. When the
@@ -96,6 +101,10 @@ _FOOTER_LIKE = re.compile(r"\s*<sub>.*</sub>\s*\Z")
 # Written as a list item or a task box, whatever the marker, the indent or the blanks after it.
 # A bracket that goes on as a link, as in [X](address), opens a paragraph and is no task box.
 _LISTED = re.compile(r"\s*(?:(?:[-*+\u2022]|[0-9]+[.)])(?:\s|\[)|\[[ xX]?\](?!\())")
+
+
+# The marks of lists and quotes a line may stand under, one after another, before what it says.
+_MARKS = r"[ \t]*(?:(?:[-*+\u2022]|[0-9]{1,9}[.)])[ \t]+|>[ \t]*)*"
 
 
 def listed(line: Line) -> bool:
@@ -261,6 +270,10 @@ class Formats:
             _pattern(common, common["delegated_footer"], loose=("author", "model", "effort")),
         ]
         self._fact_types = {name: kind for kind, names in common["fact_types"].items() for name in names}
+        # What a text of this version may not hold: a rendered page would hide it, or hide what comes after it.
+        forbidden = common.get("forbidden", {})
+        self._nowhere = [re.compile(text) for text in forbidden.get("anywhere", [])]
+        self._no_opening = [re.compile(_MARKS + f"(?:{text})") for text in forbidden.get("opening", [])]
 
     @classmethod
     def load(cls, root: Path = DEFAULT_FORMATS, base: Optional["Formats"] = None) -> "Formats":
@@ -282,6 +295,7 @@ class Formats:
             if kind not in _FACT_SHAPES:
                 raise FormatError("common.json names a fact type the checker does not know")
         cls._conditions_ok(common["conditions"], common["fact_types"])
+        cls._forbidden_ok(common)
         kinds: dict[str, dict[str, Any]] = dict(base.kinds) if base is not None else {}
         own: list[str] = []
         for path in sorted(root.glob("*.json")):
@@ -308,6 +322,21 @@ class Formats:
         if "review" in kinds and "pr_checklist" not in kinds:
             raise FormatError("review.json reads the policies that pr_checklist.json defines")
         return cls(root, common, kinds, own)
+
+    @staticmethod
+    def _forbidden_ok(common: dict[str, Any]) -> None:
+        """What the texts may not hold is given as patterns: ones that stand nowhere in a line, and ones that open none."""
+        forbidden = common.get("forbidden")
+        if forbidden is None:
+            return
+        fine = isinstance(forbidden, dict) and bool(forbidden) and set(forbidden) <= {"anywhere", "opening"}
+        fine = fine and all(isinstance(texts, list) and texts and all(isinstance(text, str) and text for text in texts) for texts in forbidden.values())
+        try:
+            fine = fine and all(re.compile(text) for texts in forbidden.values() for text in texts)
+        except re.error:
+            fine = False
+        if not fine:
+            raise FormatError("common.json names what a text may not hold in a way the checker cannot read")
 
     @staticmethod
     def _meanings_ok(name: str, spec: dict[str, Any], meanings: dict[str, str]) -> None:
@@ -461,8 +490,37 @@ class Formats:
         if not spec["footer"]:
             return rest, [Finding(line.place, "invalid_footer") for line in found]
         last = next((line for line in reversed(lines) if not line.blank), None)
-        fine = len(found) == 1 and found[0] is last and any(one.match(found[0].text.strip()) for one in self._footers)
+        read = next((got for got in (one.match(found[0].text.strip()) for one in self._footers) if got), None) if found else None
+        # The tag around the footer is the format's own. What the values say is held to what the text is held to.
+        fine = len(found) == 1 and found[0] is last and read is not None and not any(self.holds(value) for value in read.groupdict().values())
         return rest, [] if fine else [Finding(found[-1].place if found else "body", "invalid_footer")]
+
+    def holds(self, text: str) -> bool:
+        """Whether a piece of a line holds what this version lets stand nowhere."""
+        return any(one.search(text) for one in self._nowhere)
+
+    def hidden(self, kind: str, lines: list[Line], found: list[Finding]) -> list[Finding]:
+        """Lines with what a rendered page would hide, or would hide what follows with.
+
+        A line is held to this however it is written: in a code span, a code
+        fence or a quote as well, for the reason the fold's tags are. The
+        lines the format itself writes are left out: the three lines of the
+        fold, and the one code block of a proposal. A line that something
+        was already found on is not reported again. A kind taken from the
+        version before is read as that version reads it.
+        """
+        if kind not in self.own or not (self._nowhere or self._no_opening):
+            return []
+        spec = self._spec(kind)
+        fold = spec.get("fold")
+        taken = {finding.place for finding in found}
+        out: list[Finding] = []
+        for line in _take_block(spec, lines)[0]:
+            if line.place in taken or (fold is not None and _fold_line(self, fold, line)):
+                continue
+            if self.holds(line.text) or any(one.match(line.text) for one in self._no_opening):
+                out.append(Finding(line.place, "unexpected_line"))
+        return out
 
     # Checking
 
@@ -476,7 +534,7 @@ class Formats:
             raise FormatError("the text to check must be a string")
         lines, findings = self.take_footer(spec, read_lines(body))
         found, parsed = _CHECKERS[kind][0](self, spec, lines)
-        return self._reported(kind, findings + found), parsed
+        return self._reported(kind, findings + found + self.hidden(kind, lines, found)), parsed
 
     def without_marks(self, body: str) -> str:
         """A pull request body with the marks of its review items left out.
@@ -900,6 +958,16 @@ def _folds(fold: dict[str, str], line: Line) -> bool:
     names = sorted(set(re.findall(r"</?([A-Za-z][A-Za-z0-9]*)", "".join(fold.values()))))
     tag = r"<\s*/?\s*(?:" + "|".join(re.escape(name) for name in names) + r")(?![A-Za-z0-9-])"
     return re.search(tag, line.text, re.IGNORECASE) is not None
+
+
+def _fold_line(formats: Formats, fold: dict[str, str], line: Line) -> bool:
+    """Whether a line is one of the three the fold is made of, from its first character to its last.
+
+    Where such a line may stand is judged where the sections are read.
+    """
+    if line.inert:
+        return False
+    return line.text in (fold["open"], fold["close"]) or _counted(formats, fold["summary"], line) is not None
 
 
 def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
