@@ -887,19 +887,19 @@ def _read_decision_counts(formats: Formats, spec: dict[str, Any], content: list[
     return findings
 
 
-_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-
-
 def _folds(fold: dict[str, str], line: Line) -> bool:
     """Whether a line holds a tag the fold is made of, opening or closing, whatever its case and its attributes.
 
-    A tag that is only named in a code span folds nothing, and neither does
-    one inside a code fence. Anywhere else it opens or closes a block of its
-    own, in the middle of a line as at its start.
+    The line is held to this however it is written: in a code span, a code
+    fence or a quote as well. Whether a tag written there folds something
+    depends on everything before it in the text - an escaped backtick, a
+    backtick left open on an earlier line, a block of HTML that a fence
+    stands in - and the text is not read here as a renderer reads it. A tag
+    that is only spoken of is named without its brackets.
     """
     names = sorted(set(re.findall(r"</?([A-Za-z][A-Za-z0-9]*)", "".join(fold.values()))))
     tag = r"<\s*/?\s*(?:" + "|".join(re.escape(name) for name in names) + r")(?![A-Za-z0-9-])"
-    return not line.inert and re.search(tag, _CODE_SPAN.sub("", line.text), re.IGNORECASE) is not None
+    return re.search(tag, line.text, re.IGNORECASE) is not None
 
 
 def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:

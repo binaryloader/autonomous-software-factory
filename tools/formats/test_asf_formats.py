@@ -768,15 +768,22 @@ class SecondVersionTest(unittest.TestCase):
         self.assertEqual(said(row + "</details>"), ["unexpected_line"])
         self.assertEqual(said("- R1 | 충족 | <DETAILS open>확인했다"), ["unexpected_line"])
         self.assertEqual(said("- R1 | 충족 | <summary>확인했다"), ["unexpected_line"])
-        # A tag that is only named folds nothing: in a code span it is text. A span that does not close is none.
-        self.assertEqual(said("- R1 | 충족 | 요약에 `<details>` 블록이 하나뿐이다"), [])
-        self.assertEqual(said("- R1 | 충족 | 요약에 ``<details>``와 `</summary>`가 한 번씩 있다"), [])
+        # In a code span as well. What a renderer makes of the backticks depends on all that comes before them:
+        # one that is escaped opens no span, and neither does one that closes a span left open on an earlier line.
+        self.assertEqual(said("- R1 | 충족 | 요약에 `<details>` 블록이 하나뿐이다"), ["unexpected_line"])
+        self.assertEqual(said("- R1 | 충족 | 태그 \\`<details><summary>근거</summary>확인했다</details>\\`"), ["unexpected_line"])
         self.assertEqual(said("- R1 | 충족 | 요약에 `<details> 블록이 하나뿐이다"), ["unexpected_line"])
+        # A tag that is only spoken of is named without its brackets. Another tag is none of the fold's.
+        self.assertEqual(said("- R1 | 충족 | 요약에 `details` 블록과 `summary` 제목이 하나씩 있다"), [])
         self.assertEqual(said("- R1 | 충족 | `<sub>`와 <sub>는 접는 태그가 아니다"), [])
         # Outside the rows as well: a fold opened in another section would hide what comes after it.
         elsewhere = lambda old, text: latest("review", review_2().replace(old, text), REVIEW_FACTS_2)
         self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "<details>회의록과 두 README를 대조했다."), ["unexpected_line"])
-        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "회의록의 `<details>` 블록을 대조했다."), [])
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "회의록의 `<details>` 블록을 대조했다."), ["unexpected_line"])
+        # A quote and a code fence do not keep a tag from folding: inside a block of HTML a fence is none.
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "> <details>\n> 회의록과 두 README를 대조했다."), ["unexpected_line"])
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "회의록과 두 README를 대조했다.\n\n```text\n<details>\n```"), ["unexpected_line"])
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "회의록과 두 README를 대조했다.\n\n```text\ndetails\n```"), [])
         self.assertEqual(elsewhere("없다.", "없다.</details>"), ["unexpected_line"])
         asked = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", requests="- 근거를 <details>에 넣지 말고 본문에 적어 주세요.")
         self.assertEqual(latest("review", asked, {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}), ["unexpected_line"])

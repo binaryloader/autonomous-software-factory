@@ -1879,6 +1879,11 @@ class GateTest(PublishCase):
         twice = said(rows).replace("- R2 | 충족 | 근거를 확인했다", "- R1 | 충족 | 근거를 확인했다")
         self.assertNotEqual(twice, said(rows))
         self.assertEqual(codes(twice), ["duplicate_id"])
+        # A tag of the fold in what a row says, in backticks that are escaped or not. Its name alone folds nothing.
+        for tag in ("\\`<details><summary>근거</summary>확인했다</details>\\`", "`<details>`"):
+            wrapped = said(rows).replace("- R2 | 충족 | 근거를 확인했다", f"- R2 | 충족 | 태그 {tag}")
+            self.assertEqual(codes(wrapped), ["unexpected_line"], tag)
+        send(said(rows).replace("- R2 | 충족 | 근거를 확인했다", "- R2 | 충족 | `details` 블록과 `summary` 제목을 확인했다"))
 
     def test_a_text_that_follows_two_versions_stops_a_review(self) -> None:
         start = self.start()
@@ -2798,6 +2803,14 @@ class MergeTest(PublishCase):
         approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", "- R2 | 충족 | 근거를 확인했다")
         self.assertNotEqual(approval["body"], whole)
         self.assertTrue(any(reason.startswith(wrong) and reason.endswith("duplicate_id") for reason in self.held(start)))
+        # A tag of the fold in what a row says, in backticks that are escaped or not. Its name alone folds nothing.
+        for tag in ("\\`<details><summary>근거</summary>확인했다</details>\\`", "`<details>`"):
+            approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", f"- R1 | 충족 | 태그 {tag}")
+            self.assertNotEqual(approval["body"], whole)
+            self.assertTrue(any(reason.startswith(wrong) and reason.endswith("unexpected_line") for reason in self.held(start)), tag)
+        approval["body"] = whole.replace("- R1 | 충족 | 근거를 확인했다", "- R1 | 충족 | `details` 블록과 `summary` 제목을 확인했다")
+        self.assertNotEqual(approval["body"], whole)
+        self.passes(start)
         approval["body"] = whole
         self.passes(start)
         self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
