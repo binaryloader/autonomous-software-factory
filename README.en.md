@@ -13,9 +13,15 @@ We're in M0 (Project Kickoff & Discovery). We've built three tools for working w
 | Role | Goal | Today |
 |---|---|---|
 | CEO, Product Owner | Set goals, priorities, and limits on what agents can do | Defined [approval limits](docs/adr/ADR-008-delegation.md) and [disclosure rules](docs/adr/ADR-002-public-records.md) |
-| Claude (CTO, Lead Engineer) | Lead requirements analysis, design, implementation, testing, and integration | Research, tool development and integration, fact-checking |
-| Codex (Principal Engineer, Independent Reviewer) | Independently verify designs and implementations | Code and document reviews, technical writing |
+| Claude (CTO, Lead Engineer) | Lead development from requirements analysis through integration and review Codex's changes | Research, tool development and integration, fact-checking |
+| Codex (Principal Engineer, Independent Reviewer) | Develop software, write documentation, and review Claude's changes | Code and document reviews, technical writing |
 | ChatGPT (Chief Content Editor, Content Strategy Agent) | Plan and edit blog and Instagram content | Research into official integration, with Codex CLI handling the writing for now |
+
+The [new division of responsibilities](CONTRIBUTING.md#21-역할-분담과-적용-시점) applies to PRs assigned after we merge the revised policy and verify the workflow in a separate PR.
+
+The agent responsible for a change writes the deliverables, commit messages, and PR description. That agent uses its own Bot to push the branch, open the PR, and reply to review threads. Codex Bot reviews and approves PRs opened by Claude Bot. Claude Bot reviews and approves PRs opened by Codex Bot. Only Claude Bot requests merges in either case.
+
+When writing is a separate task, Codex writes the issue description, ADR, meeting minutes, research report, or blog draft. Claude checks the facts.
 
 [Section 8 of the kickoff record](docs/kickoff/ASF-2026-001-project-kickoff.md#8-initial-architecture-proposal) describes the proposed architecture.
 
@@ -44,7 +50,7 @@ We haven't yet verified the entire workflow from the initial requirement through
 
 ## 3. Available Tools
 
-- The [GitHub App registration tool](tools/github-app/README.md) for macOS registers the Claude and Codex Apps for this repository and checks their installation status. Its `api` command accepts only `GET` requests for repository data.
+- The [GitHub App registration tool](tools/github-app/README.md) for macOS registers separate GitHub Apps for Claude and Codex and checks their installation status for this repository. Its `api` command accepts only `GET` requests for repository data.
 - The [publishing tool](tools/publish/README.md) checks what can be disclosed before posting text and pushing working branches to GitHub. It also runs the format checker before submitting new PRs, reviews, and thread replies. Use `sync` to align the local branch with the commits published by `push`.
 - The [format checker](tools/formats/README.md) checks PR review items, review summaries, inline comments, and thread replies against the [format definitions](formats/README.md). If you supply a JSON file with `--facts`, the checker compares details such as the reviewed commit and item IDs against that file after the text passes the format checks.
 
