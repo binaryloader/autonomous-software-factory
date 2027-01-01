@@ -5,6 +5,7 @@
 - 보완 항목: 자동 게시 범위와 첫 블로그 글의 주제
 - 상태: 채택
 - 최초 결정의 근거: Engineering Council 1 회의록 [3.2절](../meetings/ASF-2026-002-engineering-council-1.md#32-남은-조사와-설계안건-5부터-9까지), [3.3절](../meetings/ASF-2026-002-engineering-council-1.md#33-공개-기록과-후속-작업안건-10부터-14까지), [6절](../meetings/ASF-2026-002-engineering-council-1.md#6-승인-위임과-블로그-자동-발행-안내안건-15), [7절](../meetings/ASF-2026-002-engineering-council-1.md#7-codex의-답변과-합의)(안건 7, 12, 15)
+- 첫 글 주제 변경의 근거: 이슈 #5의 [ADR-007 개정안](https://github.com/binaryloader/autonomous-software-factory/issues/5#issuecomment-8272947577)과 [개정안 합의](https://github.com/binaryloader/autonomous-software-factory/issues/5#issuecomment-8272996304)
 
 ## 1. 배경
 
@@ -22,7 +23,7 @@ Instagram에는 공식 API를 우선 사용한다. API가 지원하지 않는 �
 
 블로그와 Instagram에는 이 공장을 만드는 과정만 게시한다. 이 공장으로 만든 다른 제품은 별도 게시 지시가 있을 때만 다룬다. 제품 이름과 입력값, 결과와 화면을 가려도 공장의 동작과 검증 방법을 설명할 수 있어야 한다. 본문과 첨부 자료에 같은 기준을 적용한다. 범위가 모호하면 게시를 보류한다. 승인 범위는 [ADR-008](ADR-008-delegation.md)에 따른다.
 
-첫 블로그 글은 `Planning` 카테고리에 쓴다. AI 개발 조직의 목표와 역할 분담을 소개하고 구현과 검증을 나눈 이유를 리뷰 사례로 설명한다.
+첫 블로그 글은 `Planning` 카테고리에 쓴다. 프로젝트를 시작한 동기와 기획부터 게시까지 맡을 AI 개발 조직의 목표를 중심으로 쓴다. 이 조직 자체가 첫 개발 대상임을 밝힌다. 역할과 승인 범위, 개발 과정을 공개하는 방식, 현재 단계와 첫 검증 목표를 설명한다.
 
 ## 3. 근거와 고르지 않은 대안
 
