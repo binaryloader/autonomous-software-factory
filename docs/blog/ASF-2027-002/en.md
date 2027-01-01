@@ -1,7 +1,7 @@
 ---
 title: "[Planning] Asking AI Agents to Build Their Own Software Team"
 ref: asf-project-introduction
-excerpt: "The developer behind this blog, binaryloader, asked AI agents to build the very software team they would work on."
+excerpt: "In a project started by binaryloader, the developer behind this blog, the AI agents' first job was to build their own software team."
 published: true
 lang: en
 permalink: /en/:categories/:title/
@@ -24,7 +24,7 @@ depth:
 
 # Overview
 
-The developer behind this blog, binaryloader, asked AI agents to build the very software team they would work on.
+In a project started by binaryloader, the developer behind this blog, the AI agents' first job was to build their own software team.
 
 In the early days, binaryloader would read through the code AI returned to see what needed fixing. Sometimes that meant editing the code directly. Other times it meant explaining how to revise it. AI saved time on repetitive work, but the developer still had to figure out what needed fixing and how.
 
@@ -32,7 +32,7 @@ In [a column on the changing role of developers](https://blog.binaryloader.io/ko
 
 That changed the first time binaryloader used Claude Opus 4.6. Instead of spelling out each fix, binaryloader could suggest a direction, much as you would in a code review with a colleague. The model understood and applied the suggestion in the next revision. Sometimes the model suggested a better approach that hadn't occurred to binaryloader. That raised doubts about the developer's own future in the profession. It was also exciting to think that a skilled colleague could be there wherever binaryloader worked.
 
-A similar shift was happening in [how a post made it onto this blog](https://blog.binaryloader.io/ko/writing/column/running-a-tech-blog-in-the-ai-era/). For each post, binaryloader chose the topic, set the direction, and edited a draft that AI wrote. Once the Korean text was ready, AI translated it into English and Japanese, created category pages, added them to the menu, and deployed the changes.
+A similar shift comes through in [a column on how this blog publishes posts](https://blog.binaryloader.io/ko/writing/column/running-a-tech-blog-in-the-ai-era/). In that workflow, binaryloader chose the topic, set the direction, and edited a draft written by AI. Once the Korean text was ready, AI translated it into English and Japanese, created category pages, added them to the menu, and deployed the changes.
 
 Some of that work carried over to the next post. Each new article needs a fresh translation. The feature that takes you from the Korean edition to the English edition of that same article works for the next one, too. For binaryloader, the focus shifted from writing a single post to building a system for publishing the next one and the one after that.
 
