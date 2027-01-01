@@ -205,7 +205,7 @@ class Hub(support.FakeGitHub):
         self.on(
             "GET",
             base + r"/pulls/(\d+)/comments" + page,
-            lambda m, b: self._page(self.threaded() if self.shown_comments is None else self.shown_comments, m),
+            lambda m, b: self._after("comments", self._page(self.threaded() if self.shown_comments is None else self.shown_comments, m)),
         )
         self.on("GET", base + r"/issues\?state=all&per_page=100&page=(\d+)", lambda m, b: self._plain("issues", self._issues(), m.group(1)))
         self.on(
@@ -344,6 +344,13 @@ class Hub(support.FakeGitHub):
             after()
         start = (int(page) - 1) * pub.PAGE_SIZE
         return 200, rows[start : start + pub.PAGE_SIZE]
+
+    def _after(self, name: str, answer: tuple[int, Any]) -> tuple[int, Any]:
+        """The answer as it was made, and then whatever `meanwhile` holds for the list: it happens once the list was read."""
+        after = self.meanwhile.pop(name, None)
+        if after:
+            after()
+        return answer
 
     def _one(self, rows: list[dict[str, Any]], wanted: str) -> tuple[int, Any]:
         found = [row for row in rows if row["id"] == int(wanted)]
@@ -2314,11 +2321,30 @@ class MergeTest(PublishCase):
         later["submitted_at"] = approval["submitted_at"]
         self.stopped(lambda: self.merge(start), "which verdict a reviewer handed in last cannot be told")
         # A verdict without a time, or with one that is no time. A review that is no verdict needs none.
+        odd_list = "a list from GitHub has an unexpected form"
         for odd in (None, "", "2027-01-01", "2027-13-01T00:00:00Z", 1798761600):
             later["submitted_at"] = odd
-            self.stopped(lambda: self.merge(start), "a list from GitHub has an unexpected form")
-        later["state"] = "COMMENTED"
-        self.passes(start)
+            self.stopped(lambda: self.merge(start), odd_list)
+        # A day no month holds, an hour no day holds, and digits that are not the ten of ASCII: written like a time and sorted like one.
+        for odd in ("2027-02-31T00:00:00Z", "2027-02-29T00:00:00Z", "2027-01-01T24:00:00Z", "２０２７-01-01T00:00:00Z", "2027-01-0１T00:00:00Z"):
+            later["submitted_at"] = odd
+            self.stopped(lambda: self.merge(start), odd_list)
+            approval["submitted_at"], kept = odd, approval["submitted_at"]
+            later["submitted_at"] = "2027-02-28T23:59:59Z"
+            self.stopped(lambda: self.merge(start), odd_list)
+            approval["submitted_at"] = kept
+        # The day a leap year adds is a day: handed in then, the request for changes is the last word.
+        later["submitted_at"] = "2028-02-29T00:00:00Z"
+        self.held(start, asks, "no approval of this commit")
+        # A state that is neither a verdict nor known to be none leaves the reviewer's last word untold.
+        for state in ("", "APPROVED ", "approved", "SOMETHING_NEW"):
+            later["state"] = state
+            self.stopped(lambda: self.merge(start), odd_list)
+        # A review that only comments and one that was not handed in yet change nothing, and need no time.
+        later["submitted_at"] = None
+        for state in ("COMMENTED", "PENDING"):
+            later["state"] = state
+            self.passes(start)
 
     def test_a_login_that_is_blank_names_no_account(self) -> None:
         start = self.ready()
@@ -2567,6 +2593,135 @@ class MergeTest(PublishCase):
         self.hub.meanwhile["issues"] = lambda: None
         self.assertEqual(self.merge(start)["merged"], True)
         self.assertEqual(len(self.hub.sent("PUT", self.merge_path)), 1)
+
+    def test_a_verdict_or_a_reply_that_changes_while_it_is_checked_stops_the_merge(self) -> None:
+        start = self.ready()
+        changed = "the pull request changed while the merge was being checked"
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        closing = self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        approval, first = self.hub.reviews[0], self.hub.roots[0]
+        said = first["body"]
+        self.passes(start)
+
+        def dismissed() -> None:
+            approval["state"] = "DISMISSED"
+
+        def asked() -> None:
+            self.seeded("CHANGES_REQUESTED", "someone-else")
+
+        def reopened() -> None:
+            closing["body"] = settled("미해결")
+
+        def edited() -> None:
+            first["body"] = inline("다른 문제를 적었다.", must=True)
+
+        def added_late() -> None:
+            # Not while the issues are read: once the threads were read for the last time, before the pull request is.
+            self.hub.meanwhile["comments"] = lambda: self.hub.seed_root(7, 900, inline(), "someone-else[bot]")
+
+        # Each of these happens while the list of issues is read, after the verdicts and the threads were judged.
+        # The head and the body stay as they were, and so does the number of comments in all but the last.
+        for happening in (dismissed, asked, reopened, edited, added_late):
+            for dry_run in (True, False):
+                self.hub.meanwhile["issues"] = happening
+                self.stopped(lambda: self.merge(start, dry_run=dry_run), changed)
+                self.assertEqual(self.hub.meanwhile, {})
+                approval["state"], closing["body"], first["body"] = "APPROVED", settled(), said
+                del self.hub.reviews[1:]
+                del self.hub.roots[1:]
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        # A review that only comments is no verdict: handed in meanwhile, it changes nothing that was judged.
+        self.hub.meanwhile["issues"] = lambda: self.seeded("COMMENTED", "someone-else")
+        self.assertEqual(self.merge(start)["merged"], True)
+        self.assertEqual(len(self.hub.sent("PUT", self.merge_path)), 1)
+
+    def test_a_comment_whose_author_is_not_named_tells_nothing(self) -> None:
+        start = self.ready()
+        odd_list = "a list from GitHub has an unexpected form"
+        for blank in (" ", "\t", "some one", " someone", "someone\n"):
+            # The first comment and the reply that settles it carry the same name, which names nobody.
+            self.hub.seed_root(7, 501, inline(must=True), blank)
+            self.hub.seed_reply(7, 501, answered())
+            self.hub.seed_reply(7, 501, settled(), blank)
+            self.stopped(lambda: self.merge(start), odd_list)
+            self.stopped(lambda: self.merge(start, dry_run=True), odd_list)
+            # Only the reply, then only the first comment.
+            self.hub.roots[0]["user"]["login"] = CODEX_LOGIN
+            self.stopped(lambda: self.merge(start), odd_list)
+            self.hub.roots[0]["user"]["login"], self.hub.review_comments[-1]["user"]["login"] = blank, CODEX_LOGIN
+            self.stopped(lambda: self.merge(start), odd_list)
+            self.hub.roots.clear()
+            self.hub.review_comments.clear()
+        # An approval is not sent on such a list either.
+        self.hub.seed_root(7, 501, inline(must=True), " ")
+        before = len(self.hub.reviews)
+        self.stopped(lambda: self.reviewed(self.started()), odd_list)
+        self.assertEqual(len(self.hub.reviews), before)
+        self.hub.roots.clear()
+        self.passes(start)
+
+    def test_an_approval_is_not_sent_on_a_list_of_review_comments_that_is_not_whole(self) -> None:
+        whole = "the list of review comments is not the whole of the pull request's"
+        # Two comments that must be fixed: one was settled at an earlier commit, the other waits for the reviewer's word.
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(head=OLDER), CODEX_LOGIN)
+        self.thread(502)
+        self.hub.seed_reply(7, 502, answered())
+        start = self.started()
+        closing: dict[str, Any] = {"body": summary("승인", head=self.hub.head), "event": "APPROVE", "commit_id": self.hub.head}
+        closing.update(comments=[], thread_replies=[{"comment_id": 502, "body": settled()}])
+
+        def send(name: str) -> Any:
+            return pub.submit_review(self.publisher(), "codex", 7, closing, self.tmp / f"{name}.posted.json", (), start)
+
+        def without_501() -> list[dict[str, Any]]:
+            return [row for row in self.hub.threaded() if 501 not in (row["id"], row.get("in_reply_to_id"))]
+
+        # Read whole, the thread that was settled elsewhere holds the approval up.
+        before = len(self.sent_writes())
+        with self.assertRaises(pub.Misformed):
+            send("whole")
+        self.assertEqual(len(self.sent_writes()), before)
+        # With that thread left out, and with the rest repeated to make up the count, nothing is told: not even the reply leaves.
+        rest = without_501()
+        padded = (rest * 3)[: len(self.hub.threaded())]
+        self.assertEqual(len(padded), len(self.hub.threaded()))
+        for number, shown in enumerate((rest, padded)):
+            self.hub.shown_comments = shown
+            self.stopped(lambda: send(f"short-{number}"), whole)
+        self.assertEqual(self.hub.reviews, [])
+        # A review that only comments or asks for changes rests on no thread and leaves all the same.
+        self.hub.shown_comments = rest
+        self.reviewed(start, "의견", "COMMENT")
+        self.reviewed(start, "수정 후 승인", "REQUEST_CHANGES", rows=(("R1", "미충족"), ("R2", "충족")))
+        self.assertEqual([one["state"] for one in self.hub.reviews], ["COMMENTED", "CHANGES_REQUESTED"])
+        self.hub.shown_comments = None
+        # Right before the verdict the list is read against the pull request once more. Both threads are closed
+        # at the head once the reply of this run is there, and from then on the list comes without one of them.
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+
+        def short() -> list[dict[str, Any]]:
+            return without_501()
+
+        def padded_late() -> list[dict[str, Any]]:
+            return (without_501() * 3)[: len(self.hub.threaded())]
+
+        for name, shown in (("late-short", short), ("late-padded", padded_late)):
+            replies = len(self.hub.review_comments)
+            self.hub.then[self.hub.writes + 1] = lambda shown=shown: setattr(self.hub, "shown_comments", shown())
+            with self.assertRaises(pub.PublishError) as stop:
+                send(name)
+            self.assertIn(whole, str(stop.exception))
+            self.assertIn("the approval was not sent", str(stop.exception))
+            # The reply had left by then and stays. The approval did not leave.
+            self.assertEqual(len(self.hub.review_comments), replies + 1)
+            self.assertEqual([one["state"] for one in self.hub.reviews], ["COMMENTED", "CHANGES_REQUESTED"])
+            self.hub.shown_comments = None
+            # The author answers once more, so the next run has a reply to send again.
+            self.hub.seed_reply(7, 502, answered())
+        self.assertEqual(len(padded_late()), len(self.hub.threaded()))
 
     # The body and its boxes
 

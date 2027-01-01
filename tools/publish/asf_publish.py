@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -373,7 +374,7 @@ _SAFE_KEYS = frozenset(
 _STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 _BACKTICKED = re.compile(r"`([0-9a-f]{7,40})`")
 _FULL_SHA = re.compile(r"\A[0-9a-f]{40}\Z")
-_MOMENT = re.compile(r"\A\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ\Z")
+_MOMENT = re.compile(r"\A([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z\Z")
 _SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
@@ -454,8 +455,19 @@ def _login(value: Any) -> Optional[str]:
 
 
 def _moment(value: Any) -> Optional[str]:
-    """A time as GitHub writes it, or None. Written this way, the later time is the greater text."""
-    return value if isinstance(value, str) and _MOMENT.match(value) else None
+    """A time as GitHub writes it, or None. Written this way, the later time is the greater text.
+
+    The digits are the ten of ASCII and the time is one the calendar has:
+    a day that no month holds would sort among the real ones all the same.
+    """
+    found = _MOMENT.match(value) if isinstance(value, str) else None
+    if found is None:
+        return None
+    try:
+        datetime.datetime(*(int(part) for part in found.groups()))
+    except ValueError:
+        return None
+    return value
 
 
 def _is_floor(value: Any) -> bool:
@@ -895,6 +907,8 @@ _ODD_LIST = "a list from GitHub has an unexpected form"
 MERGER = "claude"
 MERGE_BASE = "main"
 _VERDICTS = ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
+# The states of a review that is no verdict: one that only comments, and one that was not handed in yet.
+_NO_VERDICT = ("COMMENTED", "PENDING")
 
 
 def _formats() -> Any:
@@ -955,6 +969,8 @@ class Gate:
         self._issues: Optional[list[int]] = None
         self._commits: Optional[list[dict[str, Any]]] = None
         self._hunks: Optional[dict[str, list[list[tuple[int, str]]]]] = None
+        # The verdicts and the threads a merge was judged by, kept to be read against once more.
+        self._judged: Optional[tuple[dict[str, dict[str, Any]], dict[int, list[dict[str, Any]]]]] = None
 
     def unchanged(self, start: dict[str, Any]) -> bool:
         """The body is the one the review started with, whatever was checked off since.
@@ -1073,7 +1089,7 @@ class Gate:
             raise PublishError("who made and pushed the commits of the pull request cannot be told; the approval was not sent")
 
     def verdicts(self) -> dict[str, dict[str, Any]]:
-        """For every reviewer the verdict that was handed in last. A review that only comments changes none.
+        """For every reviewer the verdict that was handed in last. A review that only comments or is not handed in yet changes none.
 
         The order is the time GitHub says each was handed in, not its id.
         Two verdicts of one reviewer at the same time leave the last one
@@ -1086,8 +1102,11 @@ class Gate:
             fine = _is_id(row.get("id")) and login is not None and isinstance(row.get("state"), str)
             if not fine or not (commit is None or isinstance(commit, str)) or not (body is None or isinstance(body, str)):
                 raise PublishError(_ODD_LIST)
-            if row["state"] not in _VERDICTS:
+            if row["state"] in _NO_VERDICT:
                 continue
+            # A state that is neither a verdict nor known to be none: whether it changes the reviewer's last word cannot be told.
+            if row["state"] not in _VERDICTS:
+                raise PublishError(_ODD_LIST)
             at = _moment(row.get("submitted_at"))
             if at is None:
                 raise PublishError(_ODD_LIST)
@@ -1119,9 +1138,11 @@ class Gate:
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/comments"):
             user, parent = row.get("user"), row.get("in_reply_to_id")
             fine = _is_id(row.get("id")) and (parent is None or _is_id(parent)) and isinstance(row.get("body"), str)
-            if not fine or not isinstance(user, dict) or not isinstance(user.get("login"), str):
+            # Who answers whom is read from these names: one that names no account would pass for the same as another.
+            login = _login(user.get("login")) if isinstance(user, dict) else None
+            if not fine or login is None:
                 raise PublishError(_ODD_LIST)
-            comments.append({"id": row["id"], "root": parent or row["id"], "author": user["login"], "body": row["body"]})
+            comments.append({"id": row["id"], "root": parent or row["id"], "author": login, "body": row["body"]})
         threads: dict[int, list[dict[str, Any]]] = {}
         for one in sorted(comments, key=lambda comment: int(comment["id"])):
             threads.setdefault(one["root"], []).append(one)
@@ -1224,17 +1245,29 @@ class Gate:
             return "open"
         return "closed" if self.formats.commit_sha(fields["commit"]) == self.pull["head"] else "moved"
 
-    def whole_threads(self, threads: dict[int, list[dict[str, Any]]]) -> None:
+    def whole_threads(self, threads: dict[int, list[dict[str, Any]]], then: str = "nothing was sent") -> None:
         """A list of review comments that is not the whole of the pull request's hides a thread: nothing is told from it."""
         count = self.pull["review_comments"]
         ids = [one["id"] for thread in threads.values() for one in thread]
         # A comment that comes twice makes up the count for one that is missing, so each id counts once.
         if count is None or len(ids) != count or len(set(ids)) != count:
-            raise PublishError("the list of review comments is not the whole of the pull request's; nothing was sent")
+            raise PublishError(f"the list of review comments is not the whole of the pull request's; {then}")
 
     def unmoved(self) -> None:
-        """Read the pull request once more, after everything else was read. What was checked is what is merged."""
-        if self.pub.pull(self.agent, self.pr) != self.pull:
+        """Read the verdicts, the threads and the pull request once more, after everything else was read.
+
+        What was checked is what is merged. A verdict that was handed in or
+        dismissed meanwhile, a comment or a reply that was added or edited,
+        and a pull request that was closed, turned to another branch or
+        edited all stop the merge. The pull request is read last: it counts
+        its review comments, so one that came after the threads were read
+        still shows. What happens after these readings is not seen here.
+        """
+        if self._judged is None:
+            raise PublishError("what the merge rests on was not read; nothing was sent")
+        verdicts, threads = self._judged
+        same = self.verdicts() == verdicts and self.threads() == threads
+        if not same or self.pub.pull(self.agent, self.pr) != self.pull:
             raise PublishError("the pull request changed while the merge was being checked; nothing was sent")
 
     def review(
@@ -1245,8 +1278,14 @@ class Gate:
         replies: Sequence[dict[str, Any]],
         start: Optional[dict[str, Any]],
     ) -> list[tuple[str, str]]:
-        """The findings of a whole review, texts as they will be sent: replies, inline comments, then the summary."""
+        """The findings of a whole review, texts as they will be sent: replies, inline comments, then the summary.
+
+        An approval rests on every thread, so the list of them must be the
+        whole of the pull request's before the first reply leaves.
+        """
         threads = self.threads()
+        if spec["event"] == "APPROVE":
+            self.whole_threads(threads)
         out: list[tuple[str, str]] = []
         pending: dict[int, str] = {}
         for number, reply in enumerate(replies, 1):
@@ -1364,6 +1403,7 @@ class Gate:
             why.append("no approval of this commit by an agent's app that had no hand in it stands")
         threads = self.threads()
         self.whole_threads(threads)
+        self._judged = (last, threads)
         unanswered = sum(1 for thread in threads.values() if len(thread) == 1)
         if unanswered:
             why.append(f"{unanswered} review thread(s) have no reply")
@@ -1385,7 +1425,12 @@ class Gate:
             raise PublishError("the pull request moved to another commit after the replies; the verdict was not sent")
         if start is not None and not self.unchanged(start):
             raise PublishError("the pull request body changed after the review started; the verdict was not sent")
-        if spec["event"] == "APPROVE" and self.blocking(self.threads(), [comment["body"] for comment in comments]):
+        if spec["event"] != "APPROVE":
+            return
+        # The replies of this run are among the comments by now, and the pull request that was just read counts them.
+        threads = self.threads()
+        self.whole_threads(threads, "the approval was not sent")
+        if self.blocking(threads, [comment["body"] for comment in comments]):
             raise PublishError("a comment that must be fixed before the merge is open; the approval was not sent")
 
 
@@ -1745,10 +1790,12 @@ def merge(pub: Publisher, agent: str, pr: int, message: str, sha: str, start_pat
     no reviewer's last verdict stands against it, that every
     thread was answered and none that must be fixed is open, and that the
     body and its boxes are the ones the approval judged. Last of all the
-    pull request is read once more: one that was closed, turned to another
-    branch or edited while the rest was read is not merged. The request
-    names the commit, so a head that moves afterwards is refused by GitHub,
-    and the merge is not asked for again.
+    verdicts, the threads and the pull request are read once more: a
+    verdict or a reply that changed while the rest was read, and a pull
+    request that was closed, turned to another branch or edited, are not
+    merged. What changes between that reading and the request is not seen.
+    The request names the commit, so a head that moves afterwards is
+    refused by GitHub, and the merge is not asked for again.
     """
     if agent != MERGER:
         raise PublishError(f"only the {MERGER} app merges; nothing was sent")
