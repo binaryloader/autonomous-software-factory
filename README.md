@@ -13,9 +13,15 @@ Autonomous Software Factory는 요구사항과 운영 정책에 따라 소프트
 | 역할 | 목표 | 현재 |
 |---|---|---|
 | CEO, Product Owner | 목표와 우선순위, 허용할 작업의 범위 결정 | [승인 범위](docs/adr/ADR-008-delegation.md)와 [공개 기준](docs/adr/ADR-002-public-records.md) 정의 |
-| Claude(CTO, Lead Engineer) | 요구사항 분석과 설계, 구현, 테스트, 통합 주도 | 조사, 도구 구현과 통합, 문서의 사실 확인 |
-| Codex(Principal Engineer, Independent Reviewer) | 설계와 구현을 독립적으로 검증 | 코드와 문서 검토, 기술 문서 작성 |
+| Claude(CTO, Lead Engineer) | 요구사항 분석부터 통합까지 개발 주도, Codex의 변경 검토 | 조사, 도구 구현과 통합, 문서의 사실 확인 |
+| Codex(Principal Engineer, Independent Reviewer) | 개발과 문서 작성, Claude의 변경 검토 | 코드와 문서 검토, 기술 문서 작성 |
 | ChatGPT(Chief Content Editor, Content Strategy Agent) | 블로그와 Instagram 콘텐츠 기획과 편집 | 공식 연동 방식 조사 중, Codex CLI로 집필 |
+
+[새 역할 분담](CONTRIBUTING.md#21-역할-분담과-적용-시점)은 개정안을 머지하고 별도 PR에서 검증한 뒤 새로 맡는 PR부터 적용한다.
+
+작업을 맡은 에이전트가 산출물과 커밋 메시지, PR 본문을 직접 쓴다. 자기 Bot으로 브랜치를 푸시하고 PR을 열어 스레드에 답한다. Claude Bot이 연 PR은 Codex Bot이 리뷰하고 승인한다. Codex Bot이 연 PR은 Claude Bot이 리뷰하고 승인한다. 두 경우 모두 Claude Bot만 머지를 요청한다.
+
+어느 한쪽의 작업에 딸리지 않은 이슈 본문, ADR, 회의록, 조사 문서, 블로그 원고는 Codex가 쓰고 Claude가 사실관계를 확인한다.
 
 [킥오프 8절](docs/kickoff/ASF-2026-001-project-kickoff.md#8-initial-architecture-proposal)의 구성은 설계안이다.
 
@@ -44,7 +50,7 @@ Autonomous Software Factory는 요구사항과 운영 정책에 따라 소프트
 
 ## 3. 지금 쓸 수 있는 도구
 
-- [GitHub App 등록 도구](tools/github-app/README.md)는 macOS에서 이 저장소의 Claude용과 Codex용 App을 등록하고 설치 상태를 확인한다. 명령줄의 `api`는 저장소 자료를 조회하는 `GET` 요청만 받는다.
+- [GitHub App 등록 도구](tools/github-app/README.md)는 macOS에서 이 저장소에 쓸 Claude용과 Codex용 GitHub App을 각각 등록하고 설치 상태를 확인한다. 명령줄의 `api`는 저장소 자료를 조회하는 `GET` 요청만 받는다.
 - [게시 도구](tools/publish/README.md)는 GitHub에 글과 작업 브랜치를 올리기 전에 공개 범위를 검사한다. 새 PR과 리뷰, 스레드 답글을 보낼 때는 형식 검사기도 실행한다. `push`로 게시한 커밋에 맞춰 `sync`로 로컬 브랜치를 동기화할 수 있다.
 - [형식 검사기](tools/formats/README.md)는 PR 검토 항목과 리뷰 요약, 인라인 의견, 스레드 답글이 [형식 정의](formats/README.md)에 맞는지 확인한다. `--facts`로 JSON 파일을 주면 본문이 형식 검사를 통과한 뒤 검토한 커밋과 항목 ID 등을 그 자료와 대조한다.
 
