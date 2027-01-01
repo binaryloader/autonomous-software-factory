@@ -40,7 +40,7 @@ With earlier models, the developer had to read the generated code and spell out 
 
 The column describes two feelings that came together. The developer felt their position was under threat. They were also excited at the prospect of having the support they'd felt working alongside dependable colleagues at the office, anywhere and at any hour. By the time they wrote the column, they were worried about how much longer they could keep working as a developer.
 
-Take that code review again. The agent spotted a gap in error handling. What does it take to decide which errors the code should handle and judge how well the agent's code handles them? The column makes a case for knowing computer science when evaluating and improving AI output. It concludes that as more people gain the ability to write code, choosing the right problem to solve matters more.
+Think back to the code review at the start of this post. The agent spotted a gap in error handling. What does it take to decide which errors the code should handle and judge how well the agent's code handles them? The column makes a case for knowing computer science when evaluating and improving AI output. It concludes that as more people gain the ability to write code, choosing the right problem to solve matters more.
 
 What happens when a developer applies that idea to their own job? By the time this developer started [Autonomous Software Factory](https://github.com/binaryloader/autonomous-software-factory/blob/main/README.md), they felt AI agents had already left them far behind. They couldn't say they wrote better code, made better decisions, or worked faster than the agents. They expected the engineer's role to shift toward getting agents to do the work and taking responsibility for the outcome.
 
