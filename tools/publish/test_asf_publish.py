@@ -2396,10 +2396,43 @@ class MergeTest(PublishCase):
 
     # The approval
 
+    def test_registering_another_app_does_not_make_it_an_approver(self) -> None:
+        slug = "test-coordinator"
+        login = f"{slug}[bot]"
+        with mock.patch.dict(app.AGENTS, {"coordinator": {"name": slug}}):
+            metadata = support.app_answer(id=4444, slug=slug, name=slug, html_url=f"https://github.com/apps/{slug}")
+            app.save_metadata("coordinator", metadata)
+            start = self.started()
+            self.hub.pull_body = checked_off("R1", "R2")
+            self.seeded("APPROVED", login, body=summary("승인"))
+            self.held(start, "no approval of this commit", dry_run=True)
+            self.held(start, "no approval of this commit")
+
+            # The same approval from the independent app counts. The third app can still block it.
+            self.seeded("APPROVED", CODEX_LOGIN, body=summary("승인"))
+            self.passes(start)
+            self.seeded("CHANGES_REQUESTED", login)
+            self.held(start, "asks for changes")
+            self.seeded("DISMISSED", login)
+            self.held(start, "was dismissed")
+            self.seeded("APPROVED", login, body=summary("승인"))
+            self.passes(start)
+            self.hub.pushed_by = {HEAD: CODEX_LOGIN}
+            self.held(start, "every designated approver", "no approval of this commit")
+
+    def test_an_independent_approval_needs_no_metadata_for_other_apps(self) -> None:
+        with mock.patch.dict(app.AGENTS, {"coordinator": {"name": "test-coordinator"}}):
+            for author, reviewer in ((LOGIN, "codex"), (CODEX_LOGIN, "claude")):
+                with self.subTest(reviewer=reviewer):
+                    self.hub.author = author
+                    self.hub.reviews.clear()
+                    self.hub.pull_body = PR_BODY
+                    self.passes(self.ready(reviewer))
+
     def test_only_an_approval_by_an_app_with_no_hand_in_it_at_this_commit_counts(self) -> None:
         start = self.started()
         self.hub.pull_body = checked_off("R1", "R2")
-        none = "no approval of this commit by an agent's app that had no hand in it stands"
+        none = "no approval of this commit from a designated approver who had no hand in it"
         own = "an app approved a pull request it opened, made a commit of or pushed to"
         self.assertFalse(any(own in reason for reason in self.held(start, none)))
         # An account that is no app of this project.
@@ -2420,7 +2453,7 @@ class MergeTest(PublishCase):
     def test_an_app_that_opened_the_pull_request_or_made_a_commit_does_not_approve_it(self) -> None:
         start = self.ready()
         own = "an app approved a pull request it opened, made a commit of or pushed to"
-        both = "every agent's app opened the pull request, made a commit of it or pushed to its branch"
+        both = "every designated approver opened the pull request, made a commit of it or pushed to its branch"
         for role in (0, 1):
             made = [LOGIN, WEB_FLOW]
             made[role] = CODEX_LOGIN
@@ -2452,7 +2485,7 @@ class MergeTest(PublishCase):
         for change in ({"makers": {OLDER: (LOGIN, WEB_FLOW)}}, {"pushed_by": {HEAD: LOGIN}}):
             for name, value in change.items():
                 setattr(self.hub, name, value)
-            self.held(start, "an app approved a pull request it opened, made a commit of or pushed to", "every agent's app", "no approval of this commit")
+            self.held(start, "an app approved a pull request it opened, made a commit of or pushed to", "every designated approver", "no approval of this commit")
             self.hub.makers, self.hub.pushed_by = {}, {}
         report = self.merge(start)
         self.assertEqual((report["merged"], report["head"]), (True, HEAD))
@@ -2653,7 +2686,7 @@ class MergeTest(PublishCase):
     def test_a_hand_that_was_found_counts_while_another_part_of_the_record_is_missing(self) -> None:
         start = self.ready()
         own = "an app approved a pull request it opened, made a commit of or pushed to"
-        both = "every agent's app opened the pull request, made a commit of it or pushed to its branch"
+        both = "every designated approver opened the pull request, made a commit of it or pushed to its branch"
         untold = "who pushed to the branch of the pull request cannot be told"
         unnamed = "a commit does not name the account that made it"
         hand = "an app does not approve a pull request it made a commit of or pushed to"
