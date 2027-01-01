@@ -373,6 +373,7 @@ _SAFE_KEYS = frozenset(
 _STATES = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 _BACKTICKED = re.compile(r"`([0-9a-f]{7,40})`")
 _FULL_SHA = re.compile(r"\A[0-9a-f]{40}\Z")
+_MOMENT = re.compile(r"\A\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ\Z")
 _SHA256 = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
@@ -441,6 +442,20 @@ def sendable(path: str) -> str:
 
 def _is_id(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _login(value: Any) -> Optional[str]:
+    """The login of an account, or None when the value names none: it is no text, is empty or has a blank in it."""
+    return value if isinstance(value, str) and value and not any(one.isspace() for one in value) else None
+
+
+def _moment(value: Any) -> Optional[str]:
+    """A time as GitHub writes it, or None. Written this way, the later time is the greater text."""
+    return value if isinstance(value, str) and _MOMENT.match(value) else None
 
 
 def _is_floor(value: Any) -> bool:
@@ -659,7 +674,9 @@ class Publisher:
         Whether it is open, which branch it goes into and which branch of
         this repository it comes from are told as well. An answer that does
         not say so leaves it not open and without a branch, which is how a
-        merge reads it.
+        merge reads it. How many commits and review comments it has is kept
+        too, so that a list of them can be told from a part of one; an
+        answer that does not say leaves the number untold.
         """
         got = self.get(agent, f"/pulls/{pr}")
         head = got.get("head") if isinstance(got, dict) else None
@@ -667,9 +684,9 @@ class Publisher:
         base = got.get("base") if isinstance(got, dict) else None
         into = base.get("ref") if isinstance(base, dict) else None
         sha = head.get("sha") if isinstance(head, dict) else None
-        login = user.get("login") if isinstance(user, dict) else None
+        login = _login(user.get("login")) if isinstance(user, dict) else None
         body = got.get("body") if isinstance(got, dict) else 0
-        fine = isinstance(sha, str) and _FULL_SHA.match(sha) and isinstance(login, str) and login
+        fine = isinstance(sha, str) and _FULL_SHA.match(sha) and login is not None
         if not fine or not (body is None or isinstance(body, str)):
             raise PublishError("GitHub's answer about the pull request has an unexpected form")
         is_open = got.get("state") == "open" and got.get("merged") is False
@@ -677,7 +694,8 @@ class Publisher:
         ref = head.get("ref") if isinstance(head, dict) else None
         here = isinstance(home, dict) and home.get("full_name") == app.REPO and isinstance(ref, str) and bool(ref)
         told = {"open": is_open, "base": into if isinstance(into, str) else None, "branch": ref if here else None}
-        return {"head": sha, "author": login, "body": body or "", **told}
+        counts = {name: got[name] if _is_count(got.get(name)) else None for name in ("commits", "review_comments")}
+        return {"head": sha, "author": login, "body": body or "", **told, **counts}
 
     def link_commits(self, agent: str, text: str) -> str:
         """Turn commit hashes in backticks into links. Other values stay as they are.
@@ -972,47 +990,59 @@ class Gate:
         return [row["sha"] for row in self._commit_rows()]
 
     def whole_commits(self) -> None:
-        """A list of commits that does not reach the head names not everyone who made one: nothing is told from it."""
-        commits = self.commits()
+        """A list of commits that is not the whole of the pull request names not everyone who made one: nothing is told from it.
+
+        It is whole when it ends at the head and holds as many commits as
+        the pull request says it has, each of them once.
+        """
+        commits, count = self.commits(), self.pull["commits"]
         if not commits or commits[-1] != self.pull["head"]:
             raise PublishError("the list of commits does not end at the head of the pull request; nothing was sent")
+        if count is None or len(commits) != count or len(set(commits)) != count:
+            raise PublishError("the list of commits is not the whole of the pull request; nothing was sent")
 
-    def makers(self) -> Optional[set[str]]:
-        """The accounts that opened the pull request or made a commit of it. None when a commit does not name its own."""
-        found = {self.pull["author"]}
+    def makers(self) -> tuple[set[str], bool]:
+        """The accounts that opened the pull request or made a commit of it, and whether every commit names its own.
+
+        An account that was found stays found when another one is missing.
+        """
+        found, whole = {self.pull["author"]}, True
         for row in self._commit_rows():
             for role in ("author", "committer"):
                 who = row.get(role)
-                login = who.get("login") if isinstance(who, dict) else None
-                if not isinstance(login, str) or not login:
-                    return None
-                found.add(login)
-        return found
+                login = _login(who.get("login")) if isinstance(who, dict) else None
+                if login is None:
+                    whole = False
+                else:
+                    found.add(login)
+        return found, whole
 
-    def pushers(self) -> Optional[set[str]]:
-        """The accounts that moved the branch of the pull request, from GitHub's own record of that branch.
+    def pushers(self) -> tuple[set[str], bool]:
+        """The accounts that moved the branch of the pull request, from GitHub's own record of that branch, and whether that record is whole.
 
-        A commit tells who made it, not who put it on the branch. None when
-        it cannot be told: the branch is of another repository, a row names
+        A commit tells who made it, not who put it on the branch. The record
+        is not whole when the branch is of another repository, a row names
         no account, the list may go on, or it does not show how the branch
-        came to its head.
+        came to its head. An account that was found stays found all the same.
         """
         branch = self.pull["branch"]
         if branch is None:
-            return None
+            return set(), False
         ref = f"refs/heads/{branch}"
         rows = self.pub.get(self.agent, f"/activity?ref={urllib.parse.quote(ref, safe='/')}&per_page={PAGE_SIZE}")
         if not isinstance(rows, list) or not all(isinstance(row, dict) and row.get("ref") == ref for row in rows):
             raise PublishError(_ODD_LIST)
         found: set[str] = set()
+        named = True
         for row in rows:
             actor = row.get("actor")
-            login = actor.get("login") if isinstance(actor, dict) else None
-            if not isinstance(login, str) or not login:
-                return None
-            found.add(login)
-        whole = len(rows) < PAGE_SIZE and any(row.get("after") == self.pull["head"] for row in rows)
-        return found if whole else None
+            login = _login(actor.get("login")) if isinstance(actor, dict) else None
+            if login is None:
+                named = False
+            else:
+                found.add(login)
+        whole = named and len(rows) < PAGE_SIZE and any(row.get("after") == self.pull["head"] for row in rows)
+        return found, whole
 
     def agents(self) -> set[str]:
         """The apps of the agents: only theirs is an approval that lets a merge go."""
@@ -1025,8 +1055,9 @@ class Gate:
         """An app gives no verdict on a pull request it opened and approves none it had a hand in.
 
         GitHub refuses the first only when the verdict arrives, after the
-        replies have left, and it does not refuse the second at all. Both
-        are told here, before anything is sent.
+        replies have left. Whether it refuses the second was not tried on
+        this repository, and nothing here rests on it. Both are told here,
+        before anything is sent.
         """
         if event == "COMMENT":
             return
@@ -1035,26 +1066,38 @@ class Gate:
         if event != "APPROVE":
             return
         self.whole_commits()
-        makers, pushers = self.makers(), self.pushers()
-        if makers is None or pushers is None:
-            raise PublishError("who made and pushed the commits of the pull request cannot be told; the approval was not sent")
+        (makers, made), (pushers, pushed) = self.makers(), self.pushers()
         if self.actor in makers | pushers:
             raise PublishError("an app does not approve a pull request it made a commit of or pushed to; nothing was sent")
+        if not (made and pushed):
+            raise PublishError("who made and pushed the commits of the pull request cannot be told; the approval was not sent")
 
     def verdicts(self) -> dict[str, dict[str, Any]]:
-        """For every reviewer the last review that is a verdict. A review that only comments changes none."""
-        rows = []
+        """For every reviewer the verdict that was handed in last. A review that only comments changes none.
+
+        The order is the time GitHub says each was handed in, not its id.
+        Two verdicts of one reviewer at the same time leave the last one
+        untold, and so does a verdict without a time: the run stops.
+        """
+        rows: dict[str, list[dict[str, Any]]] = {}
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/reviews"):
             user, commit, body = row.get("user"), row.get("commit_id"), row.get("body")
-            login = user.get("login") if isinstance(user, dict) else None
-            fine = _is_id(row.get("id")) and isinstance(login, str) and bool(login) and isinstance(row.get("state"), str)
+            login = _login(user.get("login")) if isinstance(user, dict) else None
+            fine = _is_id(row.get("id")) and login is not None and isinstance(row.get("state"), str)
             if not fine or not (commit is None or isinstance(commit, str)) or not (body is None or isinstance(body, str)):
                 raise PublishError(_ODD_LIST)
-            rows.append({"id": row["id"], "reviewer": login, "state": row["state"], "commit_id": commit, "body": body or ""})
+            if row["state"] not in _VERDICTS:
+                continue
+            at = _moment(row.get("submitted_at"))
+            if at is None:
+                raise PublishError(_ODD_LIST)
+            rows.setdefault(login, []).append({"id": row["id"], "reviewer": login, "state": row["state"], "commit_id": commit, "body": body or "", "at": at})
         last: dict[str, dict[str, Any]] = {}
-        for row in sorted(rows, key=lambda one: int(one["id"])):
-            if row["state"] in _VERDICTS:
-                last[row["reviewer"]] = row
+        for reviewer, own in rows.items():
+            latest = [row for row in own if row["at"] == max(one["at"] for one in own)]
+            if len(latest) != 1:
+                raise PublishError("which verdict a reviewer handed in last cannot be told from the times GitHub gives; nothing was sent")
+            last[reviewer] = latest[0]
         return last
 
     def hunks(self) -> dict[str, list[list[tuple[int, str]]]]:
@@ -1149,23 +1192,50 @@ class Gate:
         be sent, by thread.
         """
         must = self.formats.kinds["inline"]["required_blocking"]
-        answer = self.formats.kinds["reviewer_reply"]
-        closing = (answer["settled_resolution"], answer["transfer_resolution"])
         for body in inline:
             found, fields = self.formats.read_body("inline", body)
             if found or fields.get("blocking") == must:
                 return True
-        for root, thread in threads.items():
-            found, fields = self.formats.read_body("inline", thread[0]["body"])
-            if not found and fields.get("blocking") != must:
-                continue
+        for root, thread in self._must(threads):
             last = {"author": self.actor, "body": pending[root]} if pending and root in pending else thread[-1]
-            if last is thread[0] or last["author"] != thread[0]["author"]:
-                return True
-            found, fields = self.formats.read_body("reviewer_reply", last["body"])
-            if found or fields.get("resolution") not in closing:
+            if self._stands(thread, last) != "closed":
                 return True
         return False
+
+    def _must(self, threads: dict[int, list[dict[str, Any]]]) -> Iterator[tuple[int, list[dict[str, Any]]]]:
+        """The threads whose first comment must be fixed before the merge. One that cannot be read is among them."""
+        must = self.formats.kinds["inline"]["required_blocking"]
+        for root, thread in threads.items():
+            found, fields = self.formats.read_body("inline", thread[0]["body"])
+            if found or fields.get("blocking") == must:
+                yield root, thread
+
+    def _stands(self, thread: list[dict[str, Any]], last: dict[str, Any]) -> str:
+        """How a thread stands after `last`: open, closed, or closed at a commit that is not the head ("moved").
+
+        What was settled at another commit is not what would be merged, so
+        the first author has to say it once more for the head.
+        """
+        answer = self.formats.kinds["reviewer_reply"]
+        if last is thread[0] or last["author"] != thread[0]["author"]:
+            return "open"
+        found, fields = self.formats.read_body("reviewer_reply", last["body"])
+        if found or fields.get("resolution") not in (answer["settled_resolution"], answer["transfer_resolution"]):
+            return "open"
+        return "closed" if self.formats.commit_sha(fields["commit"]) == self.pull["head"] else "moved"
+
+    def whole_threads(self, threads: dict[int, list[dict[str, Any]]]) -> None:
+        """A list of review comments that is not the whole of the pull request's hides a thread: nothing is told from it."""
+        count = self.pull["review_comments"]
+        ids = [one["id"] for thread in threads.values() for one in thread]
+        # A comment that comes twice makes up the count for one that is missing, so each id counts once.
+        if count is None or len(ids) != count or len(set(ids)) != count:
+            raise PublishError("the list of review comments is not the whole of the pull request's; nothing was sent")
+
+    def unmoved(self) -> None:
+        """Read the pull request once more, after everything else was read. What was checked is what is merged."""
+        if self.pub.pull(self.agent, self.pr) != self.pull:
+            raise PublishError("the pull request changed while the merge was being checked; nothing was sent")
 
     def review(
         self,
@@ -1263,14 +1333,14 @@ class Gate:
         if not self.unchanged(start):
             why.append("the pull request body is not the one the review started with")
         self.whole_commits()
-        makers = self.makers()
-        if makers is None:
+        makers, made = self.makers()
+        if not made:
             why.append("a commit does not name the account that made it")
-        pushers = self.pushers()
-        if pushers is None:
+        pushers, pushed = self.pushers()
+        if not pushed:
             why.append("who pushed to the branch of the pull request cannot be told")
-        # Everyone who had a hand in what is merged. None while a part of it cannot be told.
-        hands = None if makers is None or pushers is None else makers | pushers
+        # Everyone known to have had a hand in what is merged. While a part of the record is missing, nobody is known to have had none.
+        involved, whole = makers | pushers, made and pushed
         last = self.verdicts()
         asking = sum(1 for row in last.values() if row["state"] == "CHANGES_REQUESTED")
         dismissed = sum(1 for row in last.values() if row["state"] == "DISMISSED")
@@ -1280,7 +1350,6 @@ class Gate:
             why.append(f"the last verdict of {dismissed} reviewer(s) was dismissed")
         # An approval counts when an agent's app gave it for this commit and had no hand in the pull request.
         agents = self.agents()
-        involved = (makers or set()) | (pushers or set())
         approving = {
             reviewer: row
             for reviewer, row in sorted(last.items())
@@ -1288,18 +1357,22 @@ class Gate:
         }
         if agents <= involved:
             why.append("every agent's app opened the pull request, made a commit of it or pushed to its branch, so none is left to approve it")
-        standing = [row for reviewer, row in approving.items() if hands is not None and reviewer not in hands]
+        standing = [row for reviewer, row in approving.items() if whole and reviewer not in involved]
         if not standing:
             if involved & set(approving):
                 why.append("an app approved a pull request it opened, made a commit of or pushed to; that approval does not count")
             why.append("no approval of this commit by an agent's app that had no hand in it stands")
         threads = self.threads()
+        self.whole_threads(threads)
         unanswered = sum(1 for thread in threads.values() if len(thread) == 1)
         if unanswered:
             why.append(f"{unanswered} review thread(s) have no reply")
         blocking = self.blocking(threads)
         if blocking:
             why.append("a comment that must be fixed before the merge is open")
+        moved = sum(1 for root, thread in self._must(threads) if self._stands(thread, thread[-1]) == "moved")
+        if moved:
+            why.append(f"{moved} comment(s) that must be fixed were settled at a commit that is not the head")
         why += self.handovers(threads)
         for row in standing:
             why += self.approval(row, start, blocking)
@@ -1671,9 +1744,11 @@ def merge(pub: Publisher, agent: str, pr: int, message: str, sha: str, start_pat
     the pull request, made a commit of it nor pushed to its branch, that
     no reviewer's last verdict stands against it, that every
     thread was answered and none that must be fixed is open, and that the
-    body and its boxes are the ones the approval judged. The request names
-    the commit, so a head that moves afterwards is refused by GitHub, and
-    the merge is not asked for again.
+    body and its boxes are the ones the approval judged. Last of all the
+    pull request is read once more: one that was closed, turned to another
+    branch or edited while the rest was read is not merged. The request
+    names the commit, so a head that moves afterwards is refused by GitHub,
+    and the merge is not asked for again.
     """
     if agent != MERGER:
         raise PublishError(f"only the {MERGER} app merges; nothing was sent")
@@ -1686,9 +1761,11 @@ def merge(pub: Publisher, agent: str, pr: int, message: str, sha: str, start_pat
     start = _read_start(start_path, pr)
     if start is None:
         raise PublishError("the merge needs the record the approving review started with; nothing was sent")
-    why = Gate(pub, agent, pr).held(sha, start)
+    gate = Gate(pub, agent, pr)
+    why = gate.held(sha, start)
     if why:
         raise Held(why)
+    gate.unmoved()
     report: dict[str, Any] = {"dry_run": pub.dry_run, "pr": pr, "head": sha, "strings_checked": pub.checked}
     if pub.dry_run:
         return report

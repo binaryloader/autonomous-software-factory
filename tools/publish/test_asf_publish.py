@@ -173,6 +173,13 @@ class Hub(support.FakeGitHub):
         self.makers: dict[str, tuple[Optional[str], Optional[str]]] = {}
         self.merge_answer: Any = None
         self.merge_message = ""
+        # What the lists of commits and of review comments hold when a test gives them, and what the pull request says of itself.
+        self.listed: Optional[list[str]] = None
+        self.shown_comments: Optional[list[dict[str, Any]]] = None
+        self.told: dict[str, Any] = {}
+        # What happens on GitHub while a list is being read, by the name of the list.
+        self.meanwhile: dict[str, Callable[[], None]] = {}
+        self.clock = 0
         self.files: list[dict[str, Any]] = [
             {"filename": "docs/a.md", "patch": PATCH},
             {"filename": "docs/b.bin"},
@@ -195,12 +202,18 @@ class Hub(support.FakeGitHub):
         self.on("GET", base + r"/pulls/(\d+)", self._pull)
         self.on("GET", base + r"/issues/(\d+)", self._issue)
         self.on("GET", base + r"/issues/(\d+)/comments" + page, lambda m, b: self._page(self.issue_comments, m))
-        self.on("GET", base + r"/pulls/(\d+)/comments" + page, lambda m, b: self._page(self.threaded(), m))
+        self.on(
+            "GET",
+            base + r"/pulls/(\d+)/comments" + page,
+            lambda m, b: self._page(self.threaded() if self.shown_comments is None else self.shown_comments, m),
+        )
         self.on("GET", base + r"/issues\?state=all&per_page=100&page=(\d+)", lambda m, b: self._plain("issues", self._issues(), m.group(1)))
         self.on(
             "GET",
             base + r"/pulls/(\d+)/commits" + page,
-            lambda m, b: self._plain("commits", [self._commit_row(sha) for sha in self.pull_commits], m.group(2)),
+            lambda m, b: self._plain(
+                "commits", [self._commit_row(sha) for sha in (self.pull_commits if self.listed is None else self.listed)], m.group(2)
+            ),
         )
         self.on("GET", base + r"/pulls/(\d+)/files" + page, lambda m, b: self._plain("files", self.files, m.group(2)))
         self.on("GET", base + r"/pulls/comments/(\d+)", lambda m, b: self._one(self.threaded(), m.group(1)))
@@ -223,7 +236,13 @@ class Hub(support.FakeGitHub):
             base + r"/pulls/(\d+)/reviews",
             lambda m, b: self._write(
                 self.reviews,
-                {"on": int(m.group(1)), "body": b["body"], "state": pub._STATES[b["event"]], "commit_id": b["commit_id"]},
+                {
+                    "on": int(m.group(1)),
+                    "body": b["body"],
+                    "state": pub._STATES[b["event"]],
+                    "commit_id": b["commit_id"],
+                    "submitted_at": self.when(),
+                },
             ),
         )
         edited = lambda m, b: self._write(self.others, {"on": int(m.group(1)), "body": b.get("body", "")})
@@ -247,10 +266,18 @@ class Hub(support.FakeGitHub):
     def _author(self) -> str:
         return next(login for token, login in self.apps.values() if token == self.asking)
 
+    def when(self) -> str:
+        """The time of the next review: each one a second after the one before."""
+        self.clock += 1
+        return f"2027-01-01T00:{self.clock // 60:02d}:{self.clock % 60:02d}Z"
+
     def _pull(self, match: Any, body: Any) -> tuple[int, Any]:
+        number = int(match.group(1))
         head = {"sha": self.head, "ref": self.branch, "repo": {"full_name": self.head_repo}}
-        row = {"number": int(match.group(1)), "head": head, "user": {"login": self.author}, "body": self.pull_body}
+        row = {"number": number, "head": head, "user": {"login": self.author}, "body": self.pull_body}
         row.update(state=self.state, merged=self.merged, base={"ref": self.base})
+        row.update(commits=len(self.pull_commits), review_comments=len([one for one in self.threaded() if one["on"] == number]))
+        row.update(self.told)
         return 200, self._shown(row)
 
     def _commit_row(self, sha: str) -> dict[str, Any]:
@@ -312,6 +339,9 @@ class Hub(support.FakeGitHub):
     def _plain(self, name: str, rows: list[dict[str, Any]], page: str) -> tuple[int, Any]:
         if self.failing == name:
             return 502, {"message": "Bad Gateway"}
+        after = self.meanwhile.pop(name, None)
+        if after:
+            after()
         start = (int(page) - 1) * pub.PAGE_SIZE
         return 200, rows[start : start + pub.PAGE_SIZE]
 
@@ -1966,8 +1996,8 @@ class MergeTest(PublishCase):
         return self.hub.reviews[-1]
 
     def seeded(self, state: str, login: str, commit: str = HEAD, body: str = "") -> dict[str, Any]:
-        """A review that is on GitHub without having gone through the tool."""
-        made = self.hub._row({"on": 7, "body": body, "state": state, "commit_id": commit}, login)
+        """A review that is on GitHub without having gone through the tool, handed in after every one before it."""
+        made = self.hub._row({"on": 7, "body": body, "state": state, "commit_id": commit, "submitted_at": self.hub.when()}, login)
         self.hub.reviews.append(made)
         return made
 
@@ -2244,6 +2274,101 @@ class MergeTest(PublishCase):
         self.seeded("CHANGES_REQUESTED", CODEX_LOGIN)
         self.held(start, asks, "no approval of this commit")
 
+    def test_a_list_of_commits_that_is_not_whole_tells_nothing(self) -> None:
+        start = self.ready()
+        whole = "the list of commits is not the whole of the pull request"
+        # The first commit is the approving app's own, and the list leaves it out or repeats the head in its place.
+        self.hub.makers = {OLDER: (CODEX_LOGIN, WEB_FLOW)}
+        self.held(start, "an app approved a pull request it opened, made a commit of or pushed to")
+        for listed in ([HEAD], [HEAD, HEAD], [OLDER, OLDER, HEAD]):
+            self.hub.listed = listed
+            self.stopped(lambda: self.merge(start), whole)
+            self.stopped(lambda: self.merge(start, dry_run=True), whole)
+        # The approval is stopped the same way, before a reply or the verdict leaves.
+        self.hub.listed, again = [HEAD], self.started()
+        self.stopped(lambda: self.reviewed(again), whole)
+        self.hub.listed = None
+        self.stopped(lambda: self.reviewed(again), "an app does not approve a pull request it made a commit of or pushed to")
+        # A pull request that does not say how many commits it has leaves every list in doubt.
+        self.hub.makers = {}
+        for count in (None, "2", True, 3):
+            self.hub.told = {"commits": count}
+            self.stopped(lambda: self.merge(start), whole)
+            self.stopped(lambda: self.reviewed(again), whole)
+        self.hub.told = {}
+        self.passes(start)
+        self.assertEqual(len(self.hub.reviews), 1)
+
+    def test_the_last_verdict_is_the_one_handed_in_last_whatever_its_id(self) -> None:
+        start = self.ready()
+        asks = "asks for changes"
+        approval = self.hub.reviews[0]
+        # Handed in after the approval, with an id below it: sorted by id, the approval would come last.
+        later = self.seeded("CHANGES_REQUESTED", CODEX_LOGIN)
+        later["id"] = approval["id"] - 1
+        self.held(start, asks, "no approval of this commit")
+        # The other way round: the approval is the later one, whatever the ids say.
+        later["submitted_at"], approval["submitted_at"] = approval["submitted_at"], later["submitted_at"]
+        self.passes(start)
+        # Two verdicts of one reviewer at the same time: which came last cannot be told.
+        later["submitted_at"] = approval["submitted_at"]
+        self.stopped(lambda: self.merge(start), "which verdict a reviewer handed in last cannot be told")
+        # A verdict without a time, or with one that is no time. A review that is no verdict needs none.
+        for odd in (None, "", "2027-01-01", "2027-13-01T00:00:00Z", 1798761600):
+            later["submitted_at"] = odd
+            self.stopped(lambda: self.merge(start), "a list from GitHub has an unexpected form")
+        later["state"] = "COMMENTED"
+        self.passes(start)
+
+    def test_a_login_that_is_blank_names_no_account(self) -> None:
+        start = self.ready()
+        untold = "who pushed to the branch of the pull request cannot be told"
+        unnamed = "a commit does not name the account that made it"
+        again = self.started()
+        for blank in (" ", "\t", "some one", " someone", "someone\n"):
+            self.hub.pushed_by = {HEAD: blank}
+            self.held(start, untold, "no approval of this commit")
+            self.stopped(lambda: self.reviewed(again), "cannot be told; the approval was not sent")
+            self.hub.pushed_by = {}
+            for made in ((blank, WEB_FLOW), (LOGIN, blank)):
+                self.hub.makers = {HEAD: made}
+                self.held(start, unnamed, "no approval of this commit")
+                self.stopped(lambda: self.reviewed(again), "cannot be told; the approval was not sent")
+            self.hub.makers = {}
+            # The one who opened the pull request, and a reviewer.
+            self.hub.author = blank
+            self.stopped(lambda: self.merge(start), "GitHub's answer about the pull request has an unexpected form")
+            self.hub.author = LOGIN
+            odd = self.seeded("APPROVED", blank)
+            self.stopped(lambda: self.merge(start), "a list from GitHub has an unexpected form")
+            self.hub.reviews.remove(odd)
+        self.passes(start)
+        self.assertEqual(len(self.hub.reviews), 1)
+
+    def test_a_hand_that_was_found_counts_while_another_part_of_the_record_is_missing(self) -> None:
+        start = self.ready()
+        own = "an app approved a pull request it opened, made a commit of or pushed to"
+        both = "every agent's app opened the pull request, made a commit of it or pushed to its branch"
+        untold = "who pushed to the branch of the pull request cannot be told"
+        unnamed = "a commit does not name the account that made it"
+        hand = "an app does not approve a pull request it made a commit of or pushed to"
+        again = self.started()
+        # The approving app pushed the head, and the row of the first push names nobody.
+        self.hub.pushed_by = {HEAD: CODEX_LOGIN, OLDER: None}
+        self.held(start, untold, both, own, "no approval of this commit")
+        self.stopped(lambda: self.reviewed(again), hand)
+        # The same with the commits: it made the first one, and the head does not say who committed it.
+        self.hub.pushed_by = {}
+        self.hub.makers = {OLDER: (CODEX_LOGIN, WEB_FLOW), HEAD: (LOGIN, None)}
+        self.held(start, unnamed, both, own, "no approval of this commit")
+        self.stopped(lambda: self.reviewed(again), hand)
+        # Nothing found against the approving app, and a part missing: it is not taken for "no hand in it" either.
+        self.hub.makers = {HEAD: (LOGIN, None)}
+        reasons = self.held(start, unnamed, "no approval of this commit")
+        self.assertFalse(any(own in reason or both in reason for reason in reasons))
+        self.hub.makers = {}
+        self.passes(start)
+
     # The threads
 
     def test_every_thread_needs_a_reply(self) -> None:
@@ -2340,6 +2465,108 @@ class MergeTest(PublishCase):
         for record in (None, self.tmp / "none.json"):
             self.stopped(lambda: self.merge(record), "the record the approving review started with")
         self.passes(start)
+
+    def test_a_list_of_review_comments_that_is_not_whole_tells_nothing(self) -> None:
+        start = self.ready()
+        whole = "the list of review comments is not the whole of the pull request's"
+        # A first comment that must be fixed and has no reply, and a list that comes back without it.
+        self.thread(501)
+        self.held(start, "1 review thread(s) have no reply", "a comment that must be fixed before the merge is open")
+        self.hub.shown_comments = []
+        self.stopped(lambda: self.merge(start), whole)
+        self.stopped(lambda: self.merge(start, dry_run=True), whole)
+        # A reply that is missing from the list, and a comment the pull request does not count.
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        self.hub.shown_comments = None
+        self.passes(start)
+        self.hub.shown_comments = self.hub.threaded()[:-1]
+        self.stopped(lambda: self.merge(start), whole)
+        self.hub.shown_comments = None
+        # A first comment with no reply that is missing, and a reply of another thread that comes twice:
+        # the count is the pull request's, the comments are not.
+        self.thread(502)
+        rows = [row for row in self.hub.threaded() if row["id"] != 502]
+        self.hub.shown_comments = rows + rows[-1:]
+        self.assertEqual(len(self.hub.shown_comments), len(self.hub.threaded()))
+        self.stopped(lambda: self.merge(start), whole)
+        self.stopped(lambda: self.merge(start, dry_run=True), whole)
+        self.hub.shown_comments = None
+        self.held(start, "1 review thread(s) have no reply", "a comment that must be fixed before the merge is open")
+        self.hub.seed_reply(7, 502, answered())
+        self.hub.seed_reply(7, 502, settled(), CODEX_LOGIN)
+        self.passes(start)
+        # Every comment is there and one of them comes twice: that is not the pull request's list either.
+        rows = self.hub.threaded()
+        self.hub.shown_comments = rows + rows[-1:]
+        self.stopped(lambda: self.merge(start), whole)
+        self.hub.shown_comments = None
+        self.passes(start)
+        for count in (None, "6", True, 5, 7):
+            self.hub.told = {"review_comments": count}
+            self.stopped(lambda: self.merge(start), whole)
+        self.hub.told = {}
+        self.passes(start)
+
+    def test_a_comment_that_must_be_fixed_is_settled_for_the_head_only(self) -> None:
+        start = self.ready()
+        moved = "1 comment(s) that must be fixed were settled at a commit that is not the head"
+        open_ = "a comment that must be fixed before the merge is open"
+        # Settled at an earlier commit: what was settled there is not what would be merged.
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(head=OLDER), CODEX_LOGIN)
+        self.held(start, moved, open_)
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        self.passes(start)
+        # A handover agreed on at an earlier commit is read the same way.
+        self.thread(502)
+        self.hub.seed_reply(7, 502, answered("이관", issue_link(12)))
+        self.hub.seed_reply(7, 502, settled("이관 동의", head=OLDER, issue=12), CODEX_LOGIN)
+        self.held(start, moved, open_)
+        self.hub.seed_reply(7, 502, settled("이관 동의", issue=12), CODEX_LOGIN)
+        self.passes(start)
+        # A comment that need not be fixed holds nothing up, wherever it was settled.
+        self.thread(601, must=False)
+        self.hub.seed_reply(7, 601, answered())
+        self.hub.seed_reply(7, 601, settled(head=OLDER), CODEX_LOGIN)
+        self.passes(start)
+        # An approval is not sent either while a comment that must be fixed stands settled at another commit.
+        self.hub.seed_reply(7, 502, settled("이관 동의", head=OLDER, issue=12), CODEX_LOGIN)
+        before = len(self.hub.reviews)
+        with self.assertRaises(pub.PublishError):
+            self.reviewed(self.started())
+        self.assertEqual(len(self.hub.reviews), before)
+
+    def test_a_pull_request_that_changes_while_it_is_checked_is_not_merged(self) -> None:
+        start = self.ready()
+        changed = "the pull request changed while the merge was being checked"
+        self.passes(start)
+        body = self.hub.pull_body
+        # Each of these happens while the last list is read, after everything else passed.
+        changes = (
+            ("base", "release"),
+            ("state", "closed"),
+            ("branch", "feat/y"),
+            ("head", NEWER),
+            ("pull_body", body.replace("시험용 변경이다.", "범위를 넓힌 변경이다.")),
+            ("pull_body", checked_off("R1")),
+            ("author", "someone-else"),
+            ("told", {"commits": 3}),
+            ("told", {"review_comments": 1}),
+        )
+        for name, value in changes:
+            kept = getattr(self.hub, name)
+            for dry_run in (True, False):
+                self.hub.meanwhile["issues"] = lambda name=name, value=value: setattr(self.hub, name, value)
+                self.stopped(lambda: self.merge(start, dry_run=dry_run), changed)
+                self.assertEqual(self.hub.meanwhile, {})
+                setattr(self.hub, name, kept)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        # Left as it was, it is merged by the one request.
+        self.hub.meanwhile["issues"] = lambda: None
+        self.assertEqual(self.merge(start)["merged"], True)
+        self.assertEqual(len(self.hub.sent("PUT", self.merge_path)), 1)
 
     # The body and its boxes
 
