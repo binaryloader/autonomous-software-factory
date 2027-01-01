@@ -672,6 +672,8 @@ class VersionsTest(unittest.TestCase):
 
     def test_what_a_version_forbids_is_refused_when_the_checker_cannot_use_it(self) -> None:
         wrong: list[Any] = [None, {}, [], "a", {"elsewhere": ["a"]}, {"anywhere": []}, {"anywhere": [""]}, {"anywhere": "a"}, {"anywhere": [1]}, {"anywhere": ["("]}, {"opening": ["("]}]
+        # A count of repeats past what the engine holds is no pattern error to it, and is refused all the same.
+        wrong.append({"anywhere": ["a{4294967296}"]})
         if sys.version_info >= (3, 11):
             # A flag for the whole pattern is fine alone and is refused where the checker puts the pattern.
             wrong.append({"opening": ["(?i)abc"]})
@@ -929,6 +931,49 @@ class SecondVersionTest(unittest.TestCase):
         )
         for block in whole:
             self.assertEqual(latest("inline", INLINE_2 + block, INLINE_FACTS), [], block)
+
+    def test_a_block_inside_the_item_of_a_proposal_ends_where_a_page_ends_it(self) -> None:
+        # Inside the item a fence is indented from where the item's text begins: two to five columns from the margin close the block.
+        for closing in ("    ```", "     ```", "\t```"):
+            after = f"\n\n  ```text\n  first\n{closing}\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + after, INLINE_FACTS), ["unexpected_line"], closing)
+            self.assertEqual(latest("inline", INLINE_2 + f"\n\n  ```text\n  [메모]: README.md\n{closing}", INLINE_FACTS), [], closing)
+        # Six columns are four past the item: the line is code, and the block runs on to the fence after it.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n  ```text\n  first\n      ```\n  [메모]: README.md\n  ```", INLINE_FACTS), [])
+        # A block that opens at the margin is closed from the margin, as before.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```text\nfirst\n    ```\n[메모]: README.md\n```", INLINE_FACTS), [])
+        # A line that holds a blank character other than a space or a tab is a line of text to the page, and ends the item like one.
+        for blank in ("\u3000", "\u00a0", "\x0c"):
+            left = f"\n\n  ```text\n  first\n{blank}\n\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + left, INLINE_FACTS), ["unexpected_line"], repr(blank))
+        # Spaces and tabs alone are a blank line, and a character indented as far as the item is code.
+        for blank in ("", " ", "\t", "  \u3000"):
+            stays = f"\n\n  ```text\n  first\n{blank}\n\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + stays, INLINE_FACTS), [], repr(blank))
+
+    def test_a_line_that_a_page_ends_at_a_carriage_return_is_refused(self) -> None:
+        # A carriage return that no newline follows ends a line on the page: what comes after it is a line the checker did not read.
+        hidden = "\r\r[메모]: README.md"
+        author = f"반영 | {HEAD_LINK}\n\n- 근거: 나눠 적었다."
+        settled = f"해결 | HEAD {HEAD_LINK}\n\n- 근거: 고친 줄을 확인했다."
+        texts = (
+            ("inline", INLINE_2, "나온다."),
+            ("review", review_2(), "대조했다."),
+            ("author_reply", author, "적었다."),
+            ("reviewer_reply", settled, "확인했다."),
+        )
+        for kind, body, end in texts:
+            self.assertEqual(latest(kind, body, body_only=True), [], kind)
+            self.assertEqual(latest(kind, body.replace(end, end + hidden), body_only=True), ["unexpected_line"], kind)
+            # A text whose lines all end with both characters is read as it was.
+            self.assertEqual(latest(kind, body.replace("\n", "\r\n"), body_only=True), [], kind)
+        # It is refused in the code of a proposal too, where it may close the block before the fence the checker reads.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```text\nfirst\r```\r[메모]: README.md\n```", INLINE_FACTS), ["unexpected_line"])
+        # In a value of the footer it is the footer that is refused.
+        self.assertEqual(latest("review", review_2().replace("`some-model`", "`a\r\r[메모]: README.md\r\rb`"), REVIEW_FACTS_2), ["invalid_footer"])
+        # The version before reads such a line as it did.
+        one = INLINE.replace("나온다.", "나온다." + hidden)
+        self.assertEqual(sorted({finding.condition for finding in FORMATS_OF_ONE.check("inline", one, INLINE_FACTS)}), [])
 
     def test_a_comment_and_the_replies_hold_no_markup_outside_the_block_of_a_proposal(self) -> None:
         self.assertEqual(latest("inline", INLINE_2, INLINE_FACTS), [])

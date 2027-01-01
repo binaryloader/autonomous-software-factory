@@ -402,5 +402,37 @@
     "expected": [
       "unexpected_line"
     ]
+  },
+  {
+    "name": "근거 뒤에 CR만으로 줄을 나눠 쓴 링크 참조 정의",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.\r\r[메모]: README.md",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "줄 끝이 모두 CRLF인 글",
+    "body": "해결 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\r\n\r\n- 근거: ADR-015에서 두 대조의 대상과 재검토 조건을 확인했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-codex[bot]",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "expected": []
   }
 ]

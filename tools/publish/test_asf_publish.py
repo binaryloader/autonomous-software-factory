@@ -1899,6 +1899,8 @@ class GateTest(PublishCase):
         # A comment that is not closed, a definition of a link and a link with no name, none of which shows what it holds.
         # The same written over two lines: a name that a backslash ends the first line of, and a name that is the break alone.
         across = ("> 1. [메모\\\n>    근거]: README.md", "변경 전체를 [\n ](README.md)에서 읽었다.", "변경 전체를 ![\n](test.png)에서 읽었다.")
+        # And a definition after a carriage return alone, where a page begins a line and the text as written does not.
+        across += ("변경 전체를 읽었다.\r\r[메모]: README.md",)
         for text in ("<!-- 변경 전체를 읽었다.", "[메모]: README.md", "변경 전체를 [](README.md)에서 읽었다.") + across:
             spoiled = whole.replace("변경 전체를 읽었다.", text)
             self.assertNotEqual(spoiled, whole)
@@ -2996,6 +2998,8 @@ class MergeTest(PublishCase):
             ("변경 전체를 읽었다.", "> 1. [메모\\\n>    근거]: README.md", "unexpected_line"),
             ("변경 전체를 읽었다.", "변경 전체를 [\n ](README.md)에서 읽었다.", "unexpected_line"),
             ("변경 전체를 읽었다.", "변경 전체를 ![\n](test.png)에서 읽었다.", "unexpected_line"),
+            ("변경 전체를 읽었다.", "변경 전체를 읽었다.\r\r[메모]: README.md", "unexpected_line"),
+            ("`gpt-6.3-astra`", "`a\r\r[메모]: README.md\r\rb`", "invalid_footer"),
             ("- R1 | 충족 | 근거를 확인했다", "- R1 | 충족 | <sub>근거를 확인했다</sub>", "unexpected_line"),
         )
         for old, new, code in spoiled:
