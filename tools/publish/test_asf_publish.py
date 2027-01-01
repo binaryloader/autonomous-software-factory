@@ -1905,6 +1905,10 @@ class GateTest(PublishCase):
             spoiled = whole.replace("변경 전체를 읽었다.", text)
             self.assertNotEqual(spoiled, whole)
             self.assertEqual(codes(lambda: send(spoiled)), ["unexpected_line"], text)
+        # A carriage return alone on a blank line before the footer, a line that is left out before the summary is read.
+        blank = whole.replace(FOOTER, "\r \n" + FOOTER)
+        self.assertNotEqual(blank, whole)
+        self.assertEqual(codes(lambda: send(blank)), ["unexpected_line"])
         # A reply that settles a comment while an item of its evidence shows nothing.
         self.thread(501)
         self.hub.seed_reply(7, 501, answered())
@@ -3000,6 +3004,7 @@ class MergeTest(PublishCase):
             ("변경 전체를 읽었다.", "변경 전체를 ![\n](test.png)에서 읽었다.", "unexpected_line"),
             ("변경 전체를 읽었다.", "변경 전체를 읽었다.\r\r[메모]: README.md", "unexpected_line"),
             ("`gpt-6.3-astra`", "`a\r\r[메모]: README.md\r\rb`", "invalid_footer"),
+            (FOOTER, "\r \n" + FOOTER, "unexpected_line"),
             ("- R1 | 충족 | 근거를 확인했다", "- R1 | 충족 | <sub>근거를 확인했다</sub>", "unexpected_line"),
         )
         for old, new, code in spoiled:

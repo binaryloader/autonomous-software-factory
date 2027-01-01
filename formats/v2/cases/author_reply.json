@@ -392,5 +392,24 @@
       ]
     },
     "expected": []
+  },
+  {
+    "name": "글 끝의 빈 줄에 쓴 단독 CR",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.\n\r",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
   }
 ]

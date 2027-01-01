@@ -533,19 +533,16 @@ class Formats:
         lines the format itself writes are left out: the three lines of the
         fold, and the one code block of a proposal. A block that a line
         leaves before its closing fence is not all code on the page, so
-        none of it is left out. A line that a page would end earlier than
-        the checker does is refused wherever it stands, in that block too:
-        what follows the break is read by the page as a line of its own. A
-        line that something was already found on is not reported again. A
-        kind taken from the version before is read as that version reads it.
+        none of it is left out. A line that something was already found on
+        is not reported again. A kind taken from the version before is
+        read as that version reads it.
         """
         if kind not in self.own or not self._strict:
             return []
         spec = self._spec(kind)
         fold = spec.get("fold")
         taken = {finding.place for finding in found}
-        out = [Finding(line.place, "unexpected_line") for line in lines if line.split and line.place not in taken]
-        taken |= {finding.place for finding in out}
+        out: list[Finding] = []
         block = _block_at(spec, lines)
         if block is not None and _stays(lines, *block):
             lines = lines[: block[0] + 1] + lines[block[2] + 1 :]
@@ -555,6 +552,23 @@ class Formats:
             if self.holds(line.text) or any(one.match(line.text) for one in self._no_opening):
                 out.append(Finding(line.place, "unexpected_line"))
         return out
+
+    def broken(self, kind: str, whole: list[Line], found: list[Finding]) -> list[Finding]:
+        """Lines that a rendered page would end before the checker does.
+
+        A carriage return that no newline follows ends a line on the page,
+        so what comes after it is a line of its own there. Such a line is
+        refused wherever it stands: in the code of a proposal, and on a
+        blank line at the end, which is left out before the text is read.
+        So every line is looked at here as it was written. The footer
+        answers for itself. A line that something was already found on is
+        not reported again.
+        """
+        if kind not in self.own or not self._strict:
+            return []
+        taken = {finding.place for finding in found}
+        signed = lambda line: not line.inert and _FOOTER_LIKE.match(line.text) is not None
+        return [Finding(line.place, "unexpected_line") for line in whole if line.split and line.place not in taken and not signed(line)]
 
     # Checking
 
@@ -566,8 +580,10 @@ class Formats:
         spec = self._spec(kind)
         if not isinstance(body, str):
             raise FormatError("the text to check must be a string")
-        lines, findings = self.take_footer(spec, read_lines(body))
+        whole = read_lines(body)
+        lines, findings = self.take_footer(spec, whole)
         found, parsed = _CHECKERS[kind][0](self, spec, lines)
+        found = found + self.broken(kind, whole, findings + found)
         return self._reported(kind, findings + found + self.hidden(kind, lines, found)), parsed
 
     def without_marks(self, body: str) -> str:

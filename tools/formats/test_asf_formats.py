@@ -967,6 +967,11 @@ class SecondVersionTest(unittest.TestCase):
             self.assertEqual(latest(kind, body.replace(end, end + hidden), body_only=True), ["unexpected_line"], kind)
             # A text whose lines all end with both characters is read as it was.
             self.assertEqual(latest(kind, body.replace("\n", "\r\n"), body_only=True), [], kind)
+            # On a blank line at the end as well, which is left out before the text is read.
+            self.assertEqual(latest(kind, body + "\n\r", body_only=True), ["unexpected_line"], kind)
+        # And on one before the footer: the line is blank to the checker, and the footer after it is still the last line.
+        for blank in ("\r \n", "\r\r\n"):
+            self.assertEqual(latest("review", review_2().replace(FOOTER, blank + FOOTER), REVIEW_FACTS_2), ["unexpected_line"], repr(blank))
         # It is refused in the code of a proposal too, where it may close the block before the fence the checker reads.
         self.assertEqual(latest("inline", INLINE_2 + "\n\n```text\nfirst\r```\r[메모]: README.md\n```", INLINE_FACTS), ["unexpected_line"])
         # In a value of the footer it is the footer that is refused.
