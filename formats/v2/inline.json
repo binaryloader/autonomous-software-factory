@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "kind": "inline",
+  "first": "머지 전 수정 {blocking} | 심각도 {severity}",
+  "severity": [
+    "높음",
+    "중간",
+    "낮음"
+  ],
+  "blocking": [
+    "필수",
+    "선택"
+  ],
+  "required_blocking": "필수",
+  "gap": true,
+  "lines": [
+    "- 문제: {text}",
+    "- 근거: {evidence}",
+    "- 제안: {text}"
+  ],
+  "nested": "  - {evidence}",
+  "proposal_block": {
+    "max_count": 1,
+    "blank_before": true,
+    "info_pattern": "[A-Za-z0-9][A-Za-z0-9_+.#-]*",
+    "require_content": true,
+    "rule": "제안 줄 다음에 코드 블록을 하나까지 허용한다. 제안 줄과 블록 사이에는 빈 줄을 하나까지 둘 수 있다. 여는 펜스 뒤에는 info_pattern에 맞는 언어 이름이나 suggestion을 쓴다. 내용에 공백 외의 문자가 있어야 한다. 닫는 펜스 뒤에는 다른 내용을 쓰지 않는다. 위반하면 unexpected_line을 낸다."
+  },
+  "footer": false,
+  "shared_conditions": [
+    "unexpected_line",
+    "invalid_footer",
+    "facts_missing",
+    "missing_evidence"
+  ],
+  "conditions": {
+    "missing_blocking": {
+      "layer": "body",
+      "rule": "첫 줄에서 머지 전 수정 여부를 생략했거나 허용하지 않는 값을 썼다."
+    },
+    "stale_head": {
+      "layer": "facts",
+      "needs": [
+        "commit_id",
+        "head"
+      ],
+      "rule": "리뷰 요청의 commit_id가 현재 HEAD와 다르다."
+    },
+    "invalid_location": {
+      "layer": "facts",
+      "needs": [
+        "location",
+        "locations"
+      ],
+      "rule": "요청의 [파일, 줄, 방향]이 해당 HEAD에서 의견을 달 수 있는 위치 목록에 없다. 방향은 LEFT 또는 RIGHT다."
+    }
+  },
+  "scope": "첫 줄에는 머지 전 수정 여부를 먼저 쓰고 심각도를 이어 쓴다. 한 줄을 비운 뒤 문제와 근거, 제안을 목록으로 쓴다. 근거가 여러 개면 근거 줄 아래에 하위 목록으로 쓴다. 코드 블록 안의 줄은 고정 줄이나 끝줄로 세지 않는다. 블록은 제안 문장을 대신할 수 없다. 블록이 있어도 변경 위치와 HEAD를 대조한다."
+}

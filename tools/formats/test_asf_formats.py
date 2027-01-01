@@ -23,6 +23,9 @@ from typing import Any, Optional
 import asf_formats as fmt
 
 FORMATS = fmt.Formats.load()
+LIBRARY = fmt.Library.load()
+LATEST = LIBRARY.latest
+FORMATS_OF_ONE = LIBRARY.versions[0]
 REPO = FORMATS.common["repo"]
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 OLDER = "89abcdef0123456789abcdef0123456789abcdef"
@@ -64,6 +67,34 @@ def review(**changes: str) -> str:
 
 INLINE = "심각도 낮음 | 머지 전 수정 선택\n문제: 두 조건이 한 문장에 있다.\n근거: 한 문장에 조건 둘이 나온다.\n제안: 두 문장으로 나눈다."
 INLINE_FACTS = {"location": ["a.md", 3, "RIGHT"], "locations": [["a.md", 3, "RIGHT"]], "head": HEAD, "commit_id": HEAD}
+INLINE_2 = (
+    "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: 두 조건이 한 문장에 있다.\n- 근거: 한 문장에 조건 둘이 나온다.\n- 제안: 두 문장으로 나눈다."
+)
+REVIEW_FACTS_2 = {**REVIEW_FACTS, "requested": ["R1", "R2"], "blocking_comments": 0}
+
+
+def latest(kind: str, body: str, facts: Optional[dict[str, Any]] = None, **how: Any) -> list[str]:
+    return sorted({finding.condition for finding in LATEST.check(kind, body, {} if facts is None else facts, **how)})
+
+
+def review_2(**changes: str) -> str:
+    parts = {
+        "decision": f"승인 | HEAD {HEAD_LINK}",
+        "counts": "검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.",
+        "comments": "이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.",
+        "requests": "",
+        "open": "",
+        "folded": "<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 본문과 게시 순서가 일치했다\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>",
+        "later": "없다.",
+    }
+    parts.update(changes)
+    first = "\n".join(one for one in (parts["counts"], parts["comments"], parts["requests"]) if one)
+    rows = "\n\n".join(one for one in (parts["open"], parts["folded"]) if one)
+    return (
+        f"## 1. 판정\n\n{parts['decision']}\n\n{first}\n\n## 2. 검토 항목별 판정\n\n{rows}\n\n"
+        f"## 3. 확인한 범위\n\n회의록과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크의 대상 파일이 모두 있었다.\n\n"
+        f"## 5. 다음 PR로 미룰 항목\n\n{parts['later']}\n\n{FOOTER}"
+    )
 
 
 class CasesTest(unittest.TestCase):
@@ -534,6 +565,218 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(conditions("reviewer_reply", solved, {**facts, "root_id": 6}), ["wrong_thread"])
 
 
+class VersionsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "formats"
+        shutil.copytree(FORMATS.root.parent, self.root)
+
+    def change(self, name: str, edit: Any) -> None:
+        path = self.root / name
+        data = json.loads(path.read_text(encoding="utf-8"))
+        edit(data)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def test_the_cases_of_every_version_give_what_they_name(self) -> None:
+        self.assertEqual([one.version for one in LIBRARY.versions], list(range(1, len(LIBRARY.versions) + 1)))
+        self.assertGreater(len(LIBRARY.versions), 1)
+        for one in LIBRARY.versions:
+            self.assertEqual(fmt.run_cases(one), [], one.version)
+            cases = fmt.load_cases(one)
+            self.assertEqual(sorted(cases), sorted(one.own))
+            for kind, listed in cases.items():
+                shown = {name for case in listed for name in case["expected"]}
+                self.assertEqual(shown, set(one.conditions(kind)), (one.version, kind))
+                self.assertTrue(any(not case["expected"] for case in listed), (one.version, kind))
+
+    def test_a_kind_a_version_leaves_out_is_the_one_before_it(self) -> None:
+        self.assertNotIn("pr_checklist", LATEST.own)
+        self.assertIs(LATEST.kinds["pr_checklist"], FORMATS_OF_ONE.kinds["pr_checklist"])
+        body = "- [ ] R1 | 필수 | 본문과 게시 순서가 일치한다\n- [x] R2 | 이관 가능 | 두 판이 같은 목록을 가리킨다"
+        self.assertEqual(LIBRARY.version_of("pr_checklist", body), 1)
+        self.assertEqual(LIBRARY.version_of("pr_checklist", body, new=True), 1)
+        self.assertEqual(LIBRARY.without_marks(body), FORMATS.without_marks(body))
+        self.assertEqual(LIBRARY.conditions("pr_checklist"), FORMATS.conditions("pr_checklist"))
+        self.assertEqual(set(LIBRARY.conditions("review")), set(LATEST.conditions("review")))
+        with self.assertRaises(fmt.FormatError):
+            LIBRARY.check("issue", body, {})
+
+    def test_every_text_is_read_by_the_one_version_it_follows(self) -> None:
+        for kind in sorted(LATEST.own):
+            for one in LIBRARY.versions:
+                if kind not in one.own:
+                    continue
+                for case in fmt.load_cases(one)[kind]:
+                    if case["expected"]:
+                        continue
+                    with self.subTest(kind=kind, version=one.version, case=case["name"]):
+                        self.assertEqual(LIBRARY.version_of(kind, case["body"]), one.version)
+                        self.assertEqual(LIBRARY.check(kind, case["body"], case["facts"]), [])
+                        others = [other for other in LIBRARY.versions if other is not one and kind in other.own]
+                        self.assertTrue(all(other.read_body(kind, case["body"])[0] for other in others))
+
+    def test_what_is_about_to_be_written_is_held_to_the_latest_version(self) -> None:
+        self.assertEqual(LIBRARY.check("inline", INLINE, INLINE_FACTS), [])
+        self.assertTrue(LIBRARY.check("inline", INLINE, INLINE_FACTS, new=True))
+        self.assertEqual(LIBRARY.check("inline", INLINE_2, INLINE_FACTS, new=True), [])
+        self.assertEqual(LIBRARY.check("review", review(), REVIEW_FACTS), [])
+        self.assertTrue(LIBRARY.check("review", review(), REVIEW_FACTS_2, new=True))
+        self.assertEqual(LIBRARY.check("review", review_2(), REVIEW_FACTS_2, new=True), [])
+
+    def test_a_text_no_version_fits_is_told_by_the_version_with_the_fewest_places(self) -> None:
+        broken = INLINE_2.replace("- 근거: 한 문장에 조건 둘이 나온다.", "- 근거:")
+        self.assertEqual(LIBRARY.version_of("inline", broken), LATEST.version)
+        self.assertEqual([one.shown() for one in LIBRARY.check("inline", broken, INLINE_FACTS)], ["line 4 | missing_evidence"])
+        older = INLINE.replace("근거: 한 문장에 조건 둘이 나온다.", "근거:")
+        self.assertEqual(LIBRARY.version_of("inline", older), 1)
+        self.assertEqual([one.shown() for one in LIBRARY.check("inline", older, INLINE_FACTS)], ["line 3 | missing_evidence"])
+        # As many places in both: the latest one speaks.
+        self.assertEqual(LIBRARY.version_of("inline", "무슨 글"), LATEST.version)
+
+    def test_a_text_that_follows_two_versions_is_not_read(self) -> None:
+        for name in ("inline.json", "cases/inline.json"):
+            shutil.copy(self.root / "v1" / name, self.root / "v2" / name)
+        self.change("v2/inline.json", lambda d: d.update(version=2))
+        self.change("v2/cases/inline.json", lambda d: d.update(version=2) if isinstance(d, dict) else None)
+        library = fmt.Library.load(self.root)
+        with self.assertRaises(fmt.FormatError):
+            library.check("inline", INLINE, INLINE_FACTS)
+        with self.assertRaises(fmt.FormatError):
+            library.version_of("inline", INLINE)
+        # Held to the latest alone, it is read again.
+        self.assertEqual(library.check("inline", INLINE, INLINE_FACTS, new=True), [])
+
+    def test_the_versions_are_numbered_without_a_gap_and_share_what_a_text_is_signed_with(self) -> None:
+        self.assertEqual(fmt.run_cases(fmt.Library.load(self.root).latest), [])
+        shutil.copytree(self.root / "v2", self.root / "v4")
+        with self.assertRaises(fmt.FormatError):
+            fmt.Library.load(self.root)
+        shutil.rmtree(self.root / "v4")
+        for key in ("footer", "commit", "issue", "repo", "id"):
+            shutil.rmtree(self.root)
+            shutil.copytree(FORMATS.root.parent, self.root)
+            self.change("v2/common.json", lambda d: d.update({key: d[key] + "x"}))
+            with self.assertRaises(fmt.FormatError, msg=key):
+                fmt.Library.load(self.root)
+        # A named value means the same in every version: a caller asks for it without knowing the version.
+        shutil.rmtree(self.root)
+        shutil.copytree(FORMATS.root.parent, self.root)
+        self.change("v2/review.json", lambda d: d.update(satisfied_result="이관"))
+        with self.assertRaises(fmt.FormatError):
+            fmt.Library.load(self.root)
+        shutil.rmtree(self.root / "v1")
+        with self.assertRaises(fmt.FormatError):
+            fmt.Library.load(self.root)
+
+    def test_a_version_cannot_be_loaded_without_the_ones_before_it(self) -> None:
+        with self.assertRaises(fmt.FormatError):
+            fmt.Formats.load(self.root / "v2")
+        self.assertEqual(fmt.Formats.load(self.root / "v2", fmt.Formats.load(self.root / "v1")).version, 2)
+
+
+class SecondVersionTest(unittest.TestCase):
+    def test_the_first_line_stands_alone_and_the_rest_is_a_list(self) -> None:
+        self.assertEqual(latest("inline", INLINE_2, INLINE_FACTS), [])
+        self.assertEqual(latest("inline", INLINE_2.replace("\n\n", "\n", 1), INLINE_FACTS, body_only=True), ["unexpected_line"])
+        self.assertEqual(latest("inline", INLINE_2.replace("- 문제:", "문제:"), body_only=True), ["unexpected_line"])
+        swapped = INLINE_2.replace("머지 전 수정 선택 | 심각도 낮음", "심각도 낮음 | 머지 전 수정 선택")
+        self.assertTrue(latest("inline", swapped, body_only=True))
+
+    def test_evidence_may_be_a_list_below_its_line(self) -> None:
+        listed = INLINE_2.replace("- 근거: 한 문장에 조건 둘이 나온다.", "- 근거:\n  - 한 문장에 조건 둘이 나온다.\n  - 다음 문장이 앞의 조건만 받는다.")
+        self.assertEqual(latest("inline", listed, INLINE_FACTS), [])
+        both = INLINE_2.replace("- 근거: 한 문장에 조건 둘이 나온다.", "- 근거: 한 문장에 조건 둘이 나온다.\n  - 다음 문장이 앞의 조건만 받는다.")
+        self.assertEqual(latest("inline", both, INLINE_FACTS), [])
+        # An item with nothing in it is no evidence, alone or among others.
+        self.assertEqual(latest("inline", INLINE_2.replace("- 근거: 한 문장에 조건 둘이 나온다.", "- 근거:\n  - "), body_only=True), ["missing_evidence"])
+        self.assertEqual(latest("inline", listed.replace("  - 다음 문장이 앞의 조건만 받는다.", "  - "), body_only=True), ["missing_evidence"])
+        # Only evidence is listed below its line.
+        under_problem = INLINE_2.replace("- 문제: 두 조건이 한 문장에 있다.", "- 문제: 두 조건이 한 문장에 있다.\n  - 덧붙임")
+        self.assertEqual(latest("inline", under_problem, body_only=True), ["unexpected_line"])
+
+    def test_a_code_block_may_still_follow_the_proposal(self) -> None:
+        for gap in ("\n", "\n\n"):
+            self.assertEqual(latest("inline", INLINE_2 + gap + "```suggestion\n두 문장으로 나눈 글\n```", INLINE_FACTS), [], repr(gap))
+        # One blank line before the block, no more. The first version takes none.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n\n```suggestion\n글\n```", body_only=True), ["unexpected_line"])
+        self.assertEqual(conditions("inline", INLINE + "\n\n```suggestion\n글\n```", body_only=True), ["unexpected_line"])
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```suggestion\n \n```", body_only=True), ["unexpected_line"])
+        self.assertEqual(latest("inline", INLINE_2.replace("- 제안: 두 문장으로 나눈다.", "```suggestion\n글\n```"), body_only=True), ["unexpected_line"])
+
+    def test_replies_keep_their_first_line_and_list_the_rest(self) -> None:
+        author = f"반영 | {HEAD_LINK}\n\n- 근거: 두 문장으로 나눴다."
+        facts = {**THREAD, "actor": CLAUDE, "role_actor": CLAUDE, "commits": [OLDER, HEAD]}
+        self.assertEqual(latest("author_reply", author, facts), [])
+        self.assertIn("unexpected_line", latest("author_reply", author.replace("\n\n", "\n"), body_only=True))
+        self.assertIn("unexpected_line", latest("author_reply", author.replace("- 근거:", "근거:"), body_only=True))
+        self.assertEqual(LIBRARY.version_of("author_reply", author), LATEST.version)
+        self.assertEqual(LIBRARY.version_of("author_reply", author.replace("\n\n- 근거:", "\n근거:")), 1)
+        reviewer = f"이관 동의 | HEAD {HEAD_LINK}\n\n- 후속 이슈: {ISSUE_LINK}\n- 근거: 범위를 별도 작업에서 정한다."
+        facts = {**THREAD, "actor": CODEX, "role_actor": CODEX, "head": HEAD, "reviewed_head": HEAD, "proposed_issue": 101, "issues": [101]}
+        self.assertEqual(latest("reviewer_reply", reviewer, facts), [])
+        self.assertTrue(latest("reviewer_reply", reviewer.replace(f"- 후속 이슈: {ISSUE_LINK}\n", ""), body_only=True))
+        settled = f"해결 | HEAD {HEAD_LINK}\n\n- 근거:\n  - 두 문장으로 나뉘었다.\n  - 테스트가 그 경우를 다룬다."
+        self.assertEqual(latest("reviewer_reply", settled, body_only=True), [])
+
+    def test_the_first_section_counts_what_the_second_one_lists(self) -> None:
+        self.assertEqual(latest("review", review_2(), REVIEW_FACTS_2), [])
+        self.assertEqual(latest("review", review_2(counts=""), body_only=True), ["missing_count"])
+        self.assertEqual(latest("review", review_2(comments=""), body_only=True), ["missing_count"])
+        swapped = review_2(counts="이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.", comments="검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.")
+        self.assertIn("missing_count", latest("review", swapped, body_only=True))
+        for wrong in ("검토 항목 3개 중 미충족 0개, 미확인 0개, 이관 0개예요.", "검토 항목 2개 중 미충족 1개, 미확인 0개, 이관 0개예요."):
+            self.assertEqual(latest("review", review_2(counts=wrong), body_only=True), ["count_mismatch"], wrong)
+        self.assertEqual(latest("review", review_2(folded="<details>\n<summary>충족 3개</summary>\n\n- R1 | 충족 | 본문과 게시 순서가 일치했다\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>"), body_only=True), ["count_mismatch"])
+        # A count is written the one way: no sign, no leading zero.
+        self.assertTrue(latest("review", review_2(counts="검토 항목 02개 중 미충족 0개, 미확인 0개, 이관 0개예요."), body_only=True))
+
+    def test_only_what_was_met_is_folded_and_the_rest_comes_first_in_order(self) -> None:
+        unmet = "- R1 | 미충족 | 게시 순서가 다르다"
+        folded = "<details>\n<summary>충족 1개</summary>\n\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>"
+        counts = "검토 항목 2개 중 미충족 1개, 미확인 0개, 이관 0개예요."
+        facts = {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}
+        body = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts=counts, open=unmet, folded=folded)
+        self.assertEqual(latest("review", body, facts), [])
+        # Folded although it was not met, or met and left outside the fold.
+        inside = "<details>\n<summary>충족 1개</summary>\n\n- R1 | 미충족 | 게시 순서가 다르다\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>"
+        self.assertIn("row_order", latest("review", review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts=counts, folded=inside), body_only=True))
+        outside = review_2(open="- R1 | 충족 | 본문과 게시 순서가 일치했다", folded=folded)
+        self.assertIn("row_order", latest("review", outside, body_only=True))
+        # The fold closes the section, once, and is not nested.
+        after = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts=counts, open=folded, folded=unmet)
+        self.assertTrue(latest("review", after, body_only=True))
+        nested = folded.replace("<details>", "<details>\n<details>").replace("</details>", "</details>\n</details>")
+        self.assertIn("unexpected_line", latest("review", review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts=counts, open=unmet, folded=nested), body_only=True))
+        unclosed = folded.replace("\n\n</details>", "")
+        self.assertIn("unexpected_line", latest("review", review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts=counts, open=unmet, folded=unclosed), body_only=True))
+        twice = review_2(folded="<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 본문과 게시 순서가 일치했다\n- R1 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>")
+        self.assertIn("duplicate_id", latest("review", twice, body_only=True))
+        # Not met, then not known, then handed over.
+        mixed = "- R2 | 미확인 | 링크 대조가 남았다\n- R1 | 미충족 | 게시 순서가 다르다"
+        wrong = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", counts="검토 항목 2개 중 미충족 1개, 미확인 1개, 이관 0개예요.", open=mixed, folded="")
+        self.assertEqual(latest("review", wrong, body_only=True), ["row_order"])
+        right = wrong.replace(mixed, "- R1 | 미충족 | 게시 순서가 다르다\n- R2 | 미확인 | 링크 대조가 남았다")
+        self.assertEqual(latest("review", right, facts), [])
+
+    def test_the_counts_and_the_order_are_held_against_what_was_asked_and_sent(self) -> None:
+        self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "blocking_comments": 1}), ["comment_count_mismatch"])
+        said_one = review_2(comments="이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 1건이에요.")
+        self.assertEqual(latest("review", said_one, REVIEW_FACTS_2), ["comment_count_mismatch"])
+        for missing in ("requested", "blocking_comments"):
+            facts = {key: value for key, value in REVIEW_FACTS_2.items() if key != missing}
+            self.assertEqual(latest("review", review_2(), facts), ["facts_missing"], missing)
+        self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "blocking_comments": True}), ["facts_missing"])
+        self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "requested": ["R1", "R1", "R2"]}), ["facts_missing"])
+        # Within a group the rows follow the order they were asked in.
+        self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "requested": ["R2", "R1"]}), ["request_order"])
+        # A request that stands in the summary alone blocks an approval like a comment that must be fixed.
+        asked = review_2(requests="- 머지 전에 README의 테스트 수를 고쳐 주세요.")
+        self.assertEqual(latest("review", asked, REVIEW_FACTS_2), ["approval_blocked"])
+        held = {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}
+        self.assertEqual(latest("review", asked.replace("승인 | HEAD", "수정 후 승인 | HEAD"), held), [])
+
+
 class DefinitionsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -707,7 +950,28 @@ class CliTest(unittest.TestCase):
         self.assertEqual((code, err), (fmt.EXIT_OK, ""))
         report = json.loads(out)
         self.assertEqual(report["differing"], 0)
-        self.assertEqual(report["cases"], sum(len(cases) for cases in fmt.load_cases(FORMATS).values()))
+        shipped = sum(len(cases) for one in LIBRARY.versions for cases in fmt.load_cases(one).values())
+        self.assertEqual(report["cases"], shipped)
+        # One folder of a version runs the cases of that version only.
+        code, out, err = self.run_main("--formats", str(FORMATS.root), "cases")
+        self.assertEqual((code, err), (fmt.EXIT_OK, ""))
+        self.assertEqual(json.loads(out)["cases"], sum(len(cases) for cases in fmt.load_cases(FORMATS).values()))
+        self.assertLess(json.loads(out)["cases"], shipped)
+
+    def test_a_text_is_read_by_its_version_and_a_new_one_by_the_latest(self) -> None:
+        old = self.write("old.md", INLINE + "\n")
+        new = self.write("new.md", INLINE_2 + "\n")
+        code, out, err = self.run_main("check", "inline", old, "--body-only")
+        self.assertEqual((code, err, json.loads(out)["version"]), (fmt.EXIT_OK, "", 1))
+        code, out, err = self.run_main("check", "inline", new, "--body-only")
+        self.assertEqual((code, err, json.loads(out)["version"]), (fmt.EXIT_OK, "", LATEST.version))
+        # What is about to be written is held to the latest version, whatever an older one allows.
+        code, out, err = self.run_main("check", "inline", old, "--body-only", "--new")
+        self.assertEqual((code, out), (fmt.EXIT_BLOCKED, ""))
+        self.assertEqual(self.run_main("check", "inline", new, "--body-only", "--new")[0], fmt.EXIT_OK)
+        # Asked for one version, a text of another is blocked by it.
+        code, out, err = self.run_main("--formats", str(FORMATS.root), "check", "inline", new, "--body-only")
+        self.assertEqual((code, out), (fmt.EXIT_BLOCKED, ""))
 
     def test_a_text_is_checked_with_facts_or_alone(self) -> None:
         text = self.write("inline.md", INLINE + "\n")

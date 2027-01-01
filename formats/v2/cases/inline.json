@@ -1,0 +1,746 @@
+[
+  {
+    "name": "변경 후 위치",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "같은 위치의 다른 의견",
+    "body": "머지 전 수정 필수 | 심각도 중간\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "심각도와 수정 여부 분리",
+    "body": "머지 전 수정 선택 | 심각도 높음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "수정 여부 누락",
+    "body": "머지 전 수정 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "missing_blocking"
+    ]
+  },
+  {
+    "name": "근거 누락",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "제안 중복",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n- 제안: 문장을 나눈다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "오래된 변경분",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "stale_head"
+    ]
+  },
+  {
+    "name": "방향 오류",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "LEFT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "invalid_location"
+    ]
+  },
+  {
+    "name": "줄 오류",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        15,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "invalid_location"
+    ]
+  },
+  {
+    "name": "파일 오류",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "README.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "invalid_location"
+    ]
+  },
+  {
+    "name": "변경 구간 조회 누락",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "facts_missing"
+    ]
+  },
+  {
+    "name": "인라인 끝줄",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {},
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "심각도 줄 없이 문제부터 시작",
+    "body": "- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "문제 중복",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 순서 오류",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 중복",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "빈 근거 줄",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거:\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "제안 다음의 코드 예시",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n~~~md\n근거: 예시 안의 줄이다.\n\n제안: 두 조건을 나눈다.\n~~~~",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "제안 다음의 수정 제안 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "빈 줄 하나 뒤의 수정 제안 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "빈 줄 둘 뒤의 수정 제안 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n\n\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "수정 제안의 변경 위치 불일치",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "LEFT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "invalid_location"
+    ]
+  },
+  {
+    "name": "블록 속 근거로 본문 근거를 대체",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n~~~md\n근거: 예시 안의 줄이다.\n\n제안: 두 조건을 나눈다.\n~~~~",
+    "facts": {},
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "제안 문장 생략",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안:\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "제안 앞의 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n~~~md\n근거: 예시 안의 줄이다.\n\n제안: 두 조건을 나눈다.\n~~~~\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "언어 누락",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```\n예시\n```",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "공백뿐인 수정 제안",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```suggestion\n   \n```",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "닫지 않은 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "여는 펜스보다 짧은 닫는 펜스",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n~~~~~md\n근거: 예시 안의 줄이다.\n\n제안: 두 조건을 나눈다.\n~~~~",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "두 블록",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n~~~md\n근거: 예시 안의 줄이다.\n\n제안: 두 조건을 나눈다.\n~~~~\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "블록 뒤의 글",
+    "body": "머지 전 수정 선택 | 심각도 낮음\n\n- 문제: HEAD도 대조 대상에서 빠지는 것으로 읽힌다.\n- 근거: ADR-015의 한 문장에 HEAD와 체크 표시의 제외 조건이 함께 나온다.\n- 제안: HEAD 일치 확인과 본문 대조를 두 문장으로 나눈다.\n```suggestion\n먼저 현재 HEAD와 승인된 HEAD를 대조한다. 두 값이 같으면 체크 표시를 제외한 본문을 대조한다.\n```\n추가 설명이다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거를 하위 목록으로 작성",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n  - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n  - 남은 댓글을 되풀이해 수를 맞춘 목록도 통과했다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "근거 줄과 하위 목록을 함께 작성",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n  - 남은 댓글을 되풀이해 수를 맞춘 목록도 통과했다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "하위 목록 다음의 수정 제안 블록",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n  - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.\n```python\nself.whole_threads(threads)\n```",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": []
+  },
+  {
+    "name": "빈 하위 항목",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n  - \n  - 남은 댓글을 되풀이해 수를 맞춘 목록도 통과했다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "하위 목록이 모두 빈 근거",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n  -\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "문제 아래의 하위 목록",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n  - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "제안 아래의 하위 목록",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.\n  - 스레드 하나가 빠진 목록으로도 승인이 나갔다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "네 칸 들여쓴 하위 항목",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n    - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence",
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "한 칸 들여쓴 하위 항목",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence",
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "첫 줄 다음 빈 줄 생략",
+    "body": "머지 전 수정 필수 | 심각도 높음\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "심각도를 먼저 적은 첫 줄",
+    "body": "심각도 높음 | 머지 전 수정 필수\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "목록 기호 없는 고정 줄",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence",
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "별표 목록 기호",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n* 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거: 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "인용문 안의 하위 항목",
+    "body": "머지 전 수정 필수 | 심각도 높음\n\n- 문제: 승인할 때 댓글 목록이 온전한지 확인하지 않는다.\n- 근거:\n> - 스레드 하나가 빠진 목록으로도 승인이 나갔다.\n- 제안: 첫 답글을 보내기 전에 댓글 수를 PR 응답과 대조한다.",
+    "facts": {
+      "location": [
+        "docs/adr/ADR-015-checklist-evidence.md",
+        14,
+        "RIGHT"
+      ],
+      "locations": [
+        [
+          "docs/adr/ADR-015-checklist-evidence.md",
+          14,
+          "RIGHT"
+        ]
+      ],
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "commit_id": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "expected": [
+      "missing_evidence",
+      "unexpected_line"
+    ]
+  }
+]

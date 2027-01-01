@@ -1,0 +1,288 @@
+[
+  {
+    "name": "반영",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": []
+  },
+  {
+    "name": "미반영 사유",
+    "body": "미반영 | 기존 표현을 유지한다.\n\n- 근거: 다음 문장에 두 대조의 순서가 나온다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]"
+    },
+    "expected": []
+  },
+  {
+    "name": "이관 제안",
+    "body": "이관 | [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n\n- 근거: 형식 검사에서 함께 다룬다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "issues": [
+        101
+      ]
+    },
+    "expected": []
+  },
+  {
+    "name": "커밋 생략",
+    "body": "반영 | \n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {},
+    "expected": [
+      "missing_commit"
+    ]
+  },
+  {
+    "name": "이슈 생략",
+    "body": "이관 | \n\n- 근거: 형식 검사에서 함께 다룬다.",
+    "facts": {},
+    "expected": [
+      "missing_issue"
+    ]
+  },
+  {
+    "name": "PR 밖 커밋",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef"
+      ]
+    },
+    "expected": [
+      "unknown_commit"
+    ]
+  },
+  {
+    "name": "이슈 목록에 없는 번호",
+    "body": "이관 | [#101](https://github.com/binaryloader/autonomous-software-factory/issues/101)\n\n- 근거: 형식 검사에서 함께 다룬다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "issues": []
+    },
+    "expected": [
+      "unknown_issue"
+    ]
+  },
+  {
+    "name": "다른 원문",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000002,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "wrong_thread"
+    ]
+  },
+  {
+    "name": "작성자가 아닌 주체",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-codex[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "wrong_thread"
+    ]
+  },
+  {
+    "name": "빈 사유",
+    "body": "미반영 |\n\n- 근거: 순서를 이미 적었다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 생략",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)",
+    "facts": {},
+    "expected": [
+      "missing_evidence"
+    ]
+  },
+  {
+    "name": "커밋 목록 누락",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]"
+    },
+    "expected": [
+      "facts_missing"
+    ]
+  },
+  {
+    "name": "작성자 끝줄",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {},
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "반영만 적은 첫 줄",
+    "body": "반영\n\n- 근거: 대조 조건을 분리했다.",
+    "facts": {},
+    "expected": [
+      "missing_commit"
+    ]
+  },
+  {
+    "name": "이관만 적은 첫 줄",
+    "body": "이관\n\n- 근거: 대조 조건을 분리했다.",
+    "facts": {},
+    "expected": [
+      "missing_issue"
+    ]
+  },
+  {
+    "name": "미반영만 적은 첫 줄",
+    "body": "미반영\n\n- 근거: 대조 조건을 분리했다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "처리 결과 없이 근거만 작성",
+    "body": "- 근거: 대조 조건을 분리했다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "작성자 근거 중복",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.\n- 근거: 두 문장으로 나눴다.",
+    "facts": {},
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거를 하위 목록으로 작성",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - HEAD 확인과 본문 대조를 두 문장으로 나눴다.\n  - 두 경우의 테스트를 더했다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": []
+  },
+  {
+    "name": "첫 줄 다음 빈 줄 생략",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n- 근거: HEAD 확인과 본문 대조를 두 문장으로 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "목록 기호 없는 근거",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n근거: HEAD 확인과 본문 대조를 두 문장으로 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "missing_evidence",
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "빈 하위 항목",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - HEAD 확인과 본문 대조를 두 문장으로 나눴다.\n  -",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "missing_evidence"
+    ]
+  }
+]

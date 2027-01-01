@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "kind": "reviewer_reply",
+  "first": "{resolution} | HEAD {commit}",
+  "resolution": [
+    "해결",
+    "미해결",
+    "이관 동의"
+  ],
+  "settled_resolution": "해결",
+  "transfer_resolution": "이관 동의",
+  "gap": true,
+  "transfer_line": "- 후속 이슈: {issue}",
+  "lines": [
+    "- 근거: {evidence}"
+  ],
+  "nested": "  - {evidence}",
+  "footer": false,
+  "shared_conditions": [
+    "unexpected_line",
+    "invalid_footer",
+    "facts_missing",
+    "missing_evidence",
+    "missing_commit",
+    "missing_issue",
+    "unknown_issue",
+    "wrong_thread"
+  ],
+  "role_actor": "원래 의견을 쓴 리뷰어",
+  "scope": "첫 줄에 판정과 재검토한 HEAD를 쓰고 한 줄을 비운 뒤 목록을 쓴다. transfer_resolution을 선택하면 목록의 첫 항목으로 transfer_line을 한 번 쓴다. 나머지 판정에는 쓰지 않는다. 마지막 항목에는 근거를 쓴다.",
+  "conditions": {
+    "stale_head": {
+      "layer": "facts",
+      "needs": [
+        "reviewed_head",
+        "head"
+      ],
+      "rule": "본문의 HEAD와 재검토한 SHA, 현재 HEAD 중 하나라도 다르다. 원래 의견의 commit_id와는 비교하지 않는다."
+    },
+    "issue_mismatch": {
+      "layer": "facts",
+      "needs": [
+        "proposed_issue"
+      ],
+      "rule": "이관 동의에 적은 이슈 번호가 작성자가 제안한 번호와 다르거나 이관 제안이 없다."
+    }
+  }
+}

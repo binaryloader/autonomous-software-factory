@@ -10,6 +10,11 @@ values and conditions. The cases in formats/v<N>/cases/ say, text by text,
 which conditions must come out. A definition that changes without its cases
 fails the tests.
 
+A version defines the kinds it changes and takes the others from the
+version before it. A text is read by the one version it follows: texts
+that are already posted keep their version, and a text that follows two
+versions at once stops the check.
+
 A condition belongs to one of two layers. Body conditions need nothing but
 the text. Facts conditions compare the text with values the caller looked
 up, such as the head of the pull request or the ids under review. When the
@@ -34,7 +39,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_FORMATS = REPO_ROOT / "formats" / "v1"
+DEFAULT_ROOT = REPO_ROOT / "formats"
+DEFAULT_FORMATS = DEFAULT_ROOT / "v1"
 
 EXIT_OK, EXIT_BLOCKED, EXIT_USAGE, EXIT_STOPPED = 0, 1, 2, 3
 LAYERS = ("body", "facts")
@@ -51,6 +57,10 @@ FIELD_CONDITIONS = {
 
 class FormatError(Exception):
     """The definitions cannot be used. Nothing was checked."""
+
+
+class Undecided(FormatError):
+    """A text follows more than one version of its format, so none can be named as the one it was written in."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -231,10 +241,16 @@ _MEANINGS: dict[str, dict[str, str]] = {
 class Formats:
     """The definitions of one version, checked against each other when they are loaded."""
 
-    def __init__(self, root: Path, common: dict[str, Any], kinds: dict[str, dict[str, Any]]) -> None:
+    def __init__(self, root: Path, common: dict[str, Any], kinds: dict[str, dict[str, Any]], own: Optional[Iterable[str]] = None) -> None:
         self.root = root
         self.common = common
         self.kinds = kinds
+        # The kinds this version defines itself. The others come from the version before it.
+        self.own = list(kinds if own is None else own)
+        self.version: int = common["version"]
+        # How a count is written. A version that states no counts need not say.
+        self.count: str = common.get("count", "0|[1-9][0-9]*")
+        self._count = re.compile(f"(?:{self.count})\\Z")
         self._id = re.compile(common["id"] + r"\Z")
         self._sha = re.compile(common["sha"] + r"\Z")
         self._commit = _pattern(common, common["commit"])
@@ -247,7 +263,8 @@ class Formats:
         self._fact_types = {name: kind for kind, names in common["fact_types"].items() for name in names}
 
     @classmethod
-    def load(cls, root: Path = DEFAULT_FORMATS) -> "Formats":
+    def load(cls, root: Path = DEFAULT_FORMATS, base: Optional["Formats"] = None) -> "Formats":
+        """The definitions of one folder. With `base`, the kinds the folder leaves out are the ones of that version."""
         root = Path(root)
         named = re.fullmatch(r"v([1-9][0-9]*)", root.name)
         if named is None:
@@ -265,7 +282,8 @@ class Formats:
             if kind not in _FACT_SHAPES:
                 raise FormatError("common.json names a fact type the checker does not know")
         cls._conditions_ok(common["conditions"], common["fact_types"])
-        kinds: dict[str, dict[str, Any]] = {}
+        kinds: dict[str, dict[str, Any]] = dict(base.kinds) if base is not None else {}
+        own: list[str] = []
         for path in sorted(root.glob("*.json")):
             if path.name == "common.json":
                 continue
@@ -282,12 +300,14 @@ class Formats:
             cls._conditions_ok(spec["conditions"], common["fact_types"])
             cls._meanings_ok(path.name, spec, _MEANINGS.get(path.stem, {}))
             cls._block_ok(path.name, spec)
+            cls._layout_ok(path.name, spec)
             kinds[path.stem] = spec
-        if not kinds:
+            own.append(path.stem)
+        if not own:
             raise FormatError("there is no definition to check against")
         if "review" in kinds and "pr_checklist" not in kinds:
             raise FormatError("review.json reads the policies that pr_checklist.json defines")
-        return cls(root, common, kinds)
+        return cls(root, common, kinds, own)
 
     @staticmethod
     def _meanings_ok(name: str, spec: dict[str, Any], meanings: dict[str, str]) -> None:
@@ -308,12 +328,44 @@ class Formats:
         # A count of one, as a whole number: true and 1.0 compare equal to 1 and are not that.
         fine = isinstance(block, dict) and type(block.get("max_count")) is int and block["max_count"] == 1
         fine = fine and isinstance(block.get("require_content"), bool) and isinstance(block.get("info_pattern"), str)
+        fine = fine and isinstance(block.get("blank_before", False), bool)
         try:
             fine = fine and bool(re.compile(block["info_pattern"]))
         except (re.error, KeyError, TypeError):
             fine = False
         if not fine or not isinstance(spec.get("lines"), list) or not spec["lines"]:
             raise FormatError(f"{name} describes a code block the checker cannot read")
+
+    @staticmethod
+    def _layout_ok(name: str, spec: dict[str, Any]) -> None:
+        """What a definition says about gaps, nested lines, counts and the fold can be read."""
+        fine = isinstance(spec.get("gap", False), bool)
+        nested = spec.get("nested")
+        if nested is not None:
+            lines = spec.get("lines")
+            fine = fine and isinstance(nested, str) and len(Template(nested).fields) == 1 and isinstance(lines, list)
+            # A nested line stands under the fixed line that ends on the same field: there must be exactly one.
+            fine = fine and sum(1 for text in lines or [] if Template(text).fields[-1:] == Template(nested).fields) == 1
+        if "counts" in spec:
+            fold, tallies, results = spec.get("fold"), spec.get("tallies"), spec.get("result")
+            fine = fine and all(isinstance(spec.get(key), str) for key in ("comments", "request"))
+            fine = fine and isinstance(spec.get("count_fields"), list) and isinstance(results, list)
+            fine = fine and isinstance(fold, dict) and all(isinstance(fold.get(key), str) and fold[key] for key in ("open", "summary", "close"))
+            order = spec.get("open_order")
+            fine = fine and isinstance(order, list) and len(set(order)) == len(order) and all(one in results for one in order)
+            fine = fine and isinstance(tallies, dict) and len(set(tallies.values())) == len(tallies)
+            fine = fine and all(one in results for one in tallies.values()) and all(key in spec["count_fields"] for key in tallies)
+            # Every result is either laid open in its turn or folded away, and never both.
+            fine = fine and sorted(order + [spec.get("satisfied_result")]) == sorted(results)
+            # A count the text states is the number of all items or of the items with one result.
+            fine = fine and all(name == "total" or name in tallies for name in Template(spec.get("counts") or "").fields)
+            fine = fine and all(name in tallies for name in Template(fold["summary"]).fields)
+            fine = fine and all(name in spec["count_fields"] for key in ("counts", "comments") for name in Template(spec[key]).fields)
+            # The one count of the other line is the one the facts are asked about.
+            fine = fine and Template(spec["comments"]).fields == ["blocking_comments"]
+            fine = fine and len(set(Template(spec["counts"]).fields)) == len(Template(spec["counts"]).fields) > 0
+        if not fine:
+            raise FormatError(f"{name} describes a layout the checker cannot read")
 
     @staticmethod
     def _conditions_ok(conditions: dict[str, Any], fact_types: dict[str, Any]) -> None:
@@ -379,6 +431,8 @@ class Formats:
             fine = self.issue_number(text) is not None
         elif name in ("text", "evidence"):
             fine = bool(text)
+        elif name in spec.get("count_fields", ()):
+            fine = bool(self._count.match(text))
         else:
             raise FormatError(f"a template uses the field {name}, which the checker does not know")
         return None if fine else condition
@@ -469,6 +523,99 @@ class Formats:
         return unique
 
 
+# What every version writes the same way: a text is linked, headed and signed by these whatever its version.
+_SHARED = ("id", "sha", "commit", "issue", "repo", "number", "short", "heading", "footer", "delegated_footer")
+
+
+class Library:
+    """Every version of the definitions. A text is read by the one version it follows.
+
+    It answers what one version answers, so a caller that held one version
+    can hold all of them. A text that is already posted keeps its version.
+    With `new`, a text is held to the latest version of its kind: that is
+    for a text about to be written.
+    """
+
+    def __init__(self, versions: Sequence[Formats]) -> None:
+        self.versions = list(versions)
+        self.latest = self.versions[-1]
+        self.kinds = self.latest.kinds
+        self.common = self.latest.common
+
+    @classmethod
+    def load(cls, root: Path = DEFAULT_ROOT) -> "Library":
+        root = Path(root)
+        try:
+            names = [path.name for path in root.iterdir() if path.is_dir()]
+        except OSError:
+            raise FormatError("the folder of the versions could not be read") from None
+        numbers = sorted(int(name[1:]) for name in names if re.fullmatch(r"v[1-9][0-9]*", name))
+        if not numbers or numbers != list(range(1, len(numbers) + 1)):
+            raise FormatError("the versions must be numbered from v1 on without a gap")
+        versions: list[Formats] = []
+        for number in numbers:
+            versions.append(Formats.load(root / f"v{number}", versions[-1] if versions else None))
+        for later in versions[1:]:
+            if any(later.common[key] != versions[0].common[key] for key in _SHARED):
+                raise FormatError("the versions do not share the patterns a text is linked, headed and signed with")
+        for kind, meanings in _MEANINGS.items():
+            # What a named value means to a caller does not depend on the version a text was written in.
+            named = {tuple(one.kinds[kind].get(key) for key in meanings) for one in versions if kind in one.kinds}
+            if len(named) > 1:
+                raise FormatError(f"the versions give a named value of {kind} different words")
+        return cls(versions)
+
+    def _owners(self, kind: str) -> list[Formats]:
+        owners = [one for one in self.versions if kind in one.own]
+        if not owners:
+            raise FormatError("there is no definition of this kind")
+        return owners
+
+    def _read(self, kind: str, body: str, new: bool = False) -> tuple[Formats, list[Finding], dict[str, Any]]:
+        owners = self._owners(kind)[-1:] if new else self._owners(kind)
+        read = [(one, *one.read_body(kind, body)) for one in owners]
+        fits = [one for one in read if not one[1]]
+        if len(fits) > 1:
+            raise Undecided("the text follows more than one version of its format")
+        if fits:
+            return fits[0]
+        # No version fits. The one with the fewest places to fix says what is wrong, the latest when two have as few.
+        return min(reversed(read), key=lambda one: len(one[1]))
+
+    def version_of(self, kind: str, body: str, new: bool = False) -> int:
+        """The version a text is read by."""
+        return self._read(kind, body, new)[0].version
+
+    def of(self, kind: str, body: str) -> Optional[Formats]:
+        """The one version whose format the text follows, or None when it follows none."""
+        one, findings, _ = self._read(kind, body)
+        return None if findings else one
+
+    def read_body(self, kind: str, body: str, new: bool = False) -> tuple[list[Finding], dict[str, Any]]:
+        _, findings, parsed = self._read(kind, body, new)
+        return findings, parsed
+
+    def check(
+        self, kind: str, body: str, facts: Optional[dict[str, Any]] = None, body_only: bool = False, new: bool = False
+    ) -> list[Finding]:
+        return self._read(kind, body, new)[0].check(kind, body, facts, body_only=body_only)
+
+    def without_marks(self, body: str) -> str:
+        return self._read("pr_checklist", body)[0].without_marks(body)
+
+    def conditions(self, kind: str) -> dict[str, dict[str, Any]]:
+        return self._owners(kind)[-1].conditions(kind)
+
+    def is_id(self, value: str) -> bool:
+        return self.latest.is_id(value)
+
+    def commit_sha(self, value: str) -> Optional[str]:
+        return self.latest.commit_sha(value)
+
+    def issue_number(self, value: str) -> Optional[int]:
+        return self.latest.issue_number(value)
+
+
 # --- Facts -------------------------------------------------------------------
 
 
@@ -500,6 +647,7 @@ _FACT_SHAPES: dict[str, Callable[["Formats", Any], bool]] = {
     "number[]": lambda formats, value: _all(_is_number)(value),
     "string": lambda formats, value: isinstance(value, str) and bool(value.strip()),
     "boolean": lambda formats, value: isinstance(value, bool),
+    "count": lambda formats, value: isinstance(value, int) and not isinstance(value, bool) and value >= 0,
     "map<id,policy>": lambda formats, value: isinstance(value, dict)
     and all(isinstance(key, str) and formats.is_id(key) for key in value)
     and all(one in formats.kinds["pr_checklist"]["policy"] for one in value.values()),
@@ -660,7 +808,9 @@ def _body_review(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> t
     parsed: dict[str, Any] = {"results": {}, "transfers": {}}
     readers = {
         "decision": _read_decision,
+        "decision_counts": _read_decision_counts,
         "row": _read_rows,
+        "folded_rows": _read_folded_rows,
         "paragraph": _read_paragraph,
         "transfer_or_paragraph": _read_transfers,
     }
@@ -674,7 +824,144 @@ def _body_review(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> t
     moved = {name for name, result in parsed["results"].items() if result == spec["transfer_result"]}
     if not findings and moved != set(parsed["transfers"]):
         findings.append(Finding("body", "transfer_mismatch"))
+    if not findings and "counts" in spec:
+        findings += _tally(spec, parsed)
     return findings, parsed
+
+
+def _counted(formats: Formats, template: str, line: Line) -> Optional[dict[str, int]]:
+    """The counts a line states, or None when the line is not the template from its first character to its last."""
+    pattern = ""
+    at = 0
+    for found in _FIELD.finditer(template):
+        pattern += re.escape(template[at : found.start()]) + f"(?P<{found.group(1)}>{formats.count})"
+        at = found.end()
+    got = None if line.inert else re.fullmatch(pattern + re.escape(template[at:]), line.text)
+    return {name: int(value) for name, value in got.groupdict().items()} if got else None
+
+
+def _read_decision_counts(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
+    """The decision, the two lines of counts, and then the requests that stand in no inline comment.
+
+    A line is the decision, one of the two count lines or a request by what
+    it reads as, so a line that is there but out of place is not also
+    reported as missing. As in version 1, the decision is the line that
+    reads as one, and with none the first line is judged.
+    """
+    lines = _content(content)
+    decision, request = Template(spec["decision"]), Template(spec["request"])
+    chosen = next((line for line in lines if not line.inert and formats.read(spec, decision, line)[1] is None), lines[0])
+    findings: list[Finding] = []
+    fields, condition = formats.read(spec, decision, chosen)
+    if condition is not None or chosen.inert:
+        findings.append(Finding(chosen.place, condition or "unexpected_line"))
+    else:
+        parsed["verdict"] = fields["verdict"]
+        parsed["head"] = formats.commit_sha(fields["commit"])
+    stated: dict[str, int] = {}
+    owed = ["counts", "comments"]  # the count lines still to come, in their order
+    skipped = False
+    asked = 0
+    at = lines.index(chosen)
+    findings += [Finding(line.place, "unexpected_line") for line in lines[:at]]
+    for line in lines[at + 1 :]:
+        key = next((one for one in owed if _counted(formats, spec[one], line) is not None), None)
+        if key is not None:
+            stated.update(_counted(formats, spec[key], line) or {})
+            parsed.setdefault("places", {})[key] = line.place
+            # A count line that a later one came before is missing: it has no place after that one.
+            skipped = skipped or owed[0] != key
+            del owed[: owed.index(key) + 1]
+        elif owed or line.inert or not request.starts(line.text) or formats.read(spec, request, line)[1] is not None:
+            # A request comes after both counts. Anything else has no place in this section.
+            findings.append(Finding(line.place, "unexpected_line"))
+        else:
+            asked += 1
+    if owed or skipped:
+        findings.append(Finding(chosen.place, "missing_count"))
+    parsed.setdefault("stated", {}).update(stated)
+    parsed["requests"] = asked
+    return findings
+
+
+def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
+    """The rows that are laid open, and after them the one block that folds the satisfied ones away."""
+    fold = spec["fold"]
+    body = list(content)
+    while body and body[-1].blank:
+        body.pop()
+    opens = [at for at, line in enumerate(body) if not line.inert and line.text == fold["open"]]
+    closes = [at for at, line in enumerate(body) if not line.inert and line.text == fold["close"]]
+    findings: list[Finding] = []
+    laid: list[Line] = body
+    folded: list[Line] = []
+    if opens or closes:
+        # One block, opened once and closed once, with nothing after it. The place is the first line that breaks that.
+        if len(opens) > 1:
+            return [Finding(body[opens[1]].place, "unexpected_line")]
+        if not closes:
+            return [Finding(body[opens[0]].place, "unexpected_line")]
+        if not opens or closes[0] < opens[0]:
+            return [Finding(body[closes[0]].place, "unexpected_line")]
+        if closes[0] != len(body) - 1:
+            return [Finding(next(line for line in body[closes[0] + 1 :] if not line.blank).place, "unexpected_line")]
+        laid, block = body[: opens[0]], body[opens[0] + 1 : closes[0]]
+        stated = _counted(formats, fold["summary"], block[0]) if block else None
+        if stated is None:
+            return [Finding((block[0] if block else body[opens[0]]).place, "unexpected_line")]
+        folded = block[1:]
+        # A block that folds nothing away is left out.
+        if not _content(folded):
+            return [Finding(body[opens[0]].place, "unexpected_line")]
+        # A blank line after the summary and one before the closing tag: without them the list is not shown as one.
+        if not folded[0].blank:
+            findings.append(Finding(folded[0].place, "unexpected_line"))
+        if not folded[-1].blank:
+            findings.append(Finding(body[closes[0]].place, "unexpected_line"))
+        parsed.setdefault("places", {})["fold"] = block[0].place
+        parsed.setdefault("stated", {}).update(stated)
+    row = Template(spec["row"])
+    satisfied, order = spec["satisfied_result"], spec["open_order"]
+    groups: dict[str, list[str]] = {}
+    reached = -1
+    for lines, inside in ((laid, False), (folded, True)):
+        for line in _content(lines):
+            if line.inert or not row.starts(line.text):
+                findings.append(Finding(line.place, "unexpected_line"))
+                continue
+            fields, condition = formats.read(spec, row, line)
+            if condition is not None:
+                findings.append(Finding(line.place, condition))
+                continue
+            if fields["id"] in parsed["results"]:
+                findings.append(Finding(line.place, "duplicate_id"))
+                continue
+            parsed["results"][fields["id"]] = fields["result"]
+            # A satisfied row is folded and no other is. The open rows come result by result, in the order the definition gives.
+            if inside != (fields["result"] == satisfied):
+                findings.append(Finding(line.place, "row_order"))
+                continue
+            if not inside:
+                at = order.index(fields["result"])
+                if at < reached:
+                    findings.append(Finding(line.place, "row_order"))
+                reached = max(reached, at)
+            groups.setdefault(fields["result"], []).append(fields["id"])
+    parsed["groups"] = groups
+    return findings
+
+
+def _tally(spec: dict[str, Any], parsed: dict[str, Any]) -> list[Finding]:
+    """The counts the text states against the rows it holds."""
+    results, stated, places = parsed["results"], parsed["stated"], parsed.get("places", {})
+    actual = {name: sum(1 for one in results.values() if one == result) for name, result in spec["tallies"].items()}
+    actual["total"] = len(results)
+    findings: list[Finding] = []
+    if any(stated[name] != actual[name] for name in Template(spec["counts"]).fields):
+        findings.append(Finding(places["counts"], "count_mismatch"))
+    if "fold" in places and any(stated[name] != actual[name] for name in Template(spec["fold"]["summary"]).fields):
+        findings.append(Finding(places["fold"], "count_mismatch"))
+    return findings
 
 
 def _read_decision(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
@@ -767,6 +1054,34 @@ def _facts_review(formats: Formats, spec: dict[str, Any], parsed: dict[str, Any]
             findings.append(_fact("approval_blocked"))
     for number in parsed["transfers"].values():
         findings += _issue_known(facts, number)
+    if "counts" in spec:
+        findings += _facts_counts(spec, parsed, facts, policies)
+    return findings
+
+
+def _facts_counts(spec: dict[str, Any], parsed: dict[str, Any], facts: Facts, policies: Optional[tuple[Any, ...]]) -> list[Finding]:
+    """What a review of version 2 states beyond its rows: the comments it comes with and the order it was asked in."""
+    findings: list[Finding] = []
+    comments = facts.need("blocking_comments")
+    if comments is None:
+        findings.append(MISSING)
+    elif comments[0] != parsed["stated"]["blocking_comments"]:
+        findings.append(_fact("comment_count_mismatch"))
+    asked = facts.need("requested")
+    if asked is None or (policies is not None and (set(asked[0]) != set(policies[0]) or len(set(asked[0])) != len(asked[0]))):
+        # An order that is not of the very items under review is no order to compare with.
+        findings.append(MISSING)
+    else:
+        turn = {name: at for at, name in enumerate(asked[0])}
+        # Within one result, open or folded, the items stand in the order they were asked in.
+        for names in parsed["groups"].values():
+            seen = [turn[name] for name in names if name in turn]
+            if seen != sorted(seen):
+                findings.append(_fact("request_order"))
+                break
+    # A request that stands in the summary alone is still a request: an approval does not come with one.
+    if spec["events"][parsed["verdict"]] == "APPROVE" and parsed["requests"]:
+        findings.append(_fact("approval_blocked"))
     return findings
 
 
@@ -782,13 +1097,31 @@ def _read_fixed(
     template is missing only when no line belongs to it, so a line that is
     there but out of place is not also reported as missing. A line that
     belongs nowhere, repeats, or comes out of order is unexpected.
+
+    Where the definition has nested lines, they stand under the fixed line
+    that ends on the same field. That line may then be left without a value
+    of its own, as long as one nested line has one.
     """
     findings: list[Finding] = []
     values: dict[str, str] = {}
     known = [Template(text) for text in templates]
+    nested = Template(spec["nested"]) if spec.get("nested") else None
     present: set[int] = set()
     last = -1
+    holds = False  # the fixed line read last takes nested lines
+    owed: Optional[Finding] = None  # a fixed line without a value of its own, until a nested line gives it one
     for line in lines:
+        if nested is not None and not line.inert and nested.starts(line.text):
+            # A nested line stands under the fixed line that ends on its field, and nowhere else.
+            condition = formats.read(spec, nested, line)[1] if holds else "unexpected_line"
+            if condition is not None:
+                findings.append(Finding(line.place, condition))
+            else:
+                owed = None
+            continue
+        if owed is not None:
+            findings.append(owed)
+        holds, owed = False, None
         index = None if line.inert else next((at for at, one in enumerate(known) if one.starts(line.text)), None)
         if index is not None:
             present.add(index)
@@ -797,14 +1130,29 @@ def _read_fixed(
             continue
         last = index
         fields, condition = formats.read(spec, known[index], line)
-        if condition is not None:
+        holds = nested is not None and known[index].fields[-1:] == nested.fields
+        if condition is not None and nested is not None and holds and not (dict(known[index].read(line.text) or []).get(nested.fields[0]) or "").strip():
+            owed = Finding(line.place, condition)
+        elif condition is not None:
             findings.append(Finding(line.place, condition))
         values.update(fields)
+    if owed is not None:
+        findings.append(owed)
     where = after.place if after is not None else "body"
     for index, template in enumerate(known):
         if index not in present:
             findings.append(Finding(where, FIELD_CONDITIONS.get(template.fields[-1], "unexpected_line")))
     return findings, values
+
+
+def _gap(spec: dict[str, Any], lines: list[Line], first: Line) -> list[Finding]:
+    """Where the definition asks for a gap, the line right after the first one is blank."""
+    if not spec.get("gap"):
+        return []
+    at = lines.index(first) + 1
+    if at >= len(lines) or lines[at].blank:
+        return []
+    return [Finding(lines[at].place, "unexpected_line")]
 
 
 def _without_first(content: list[Line], templates: Sequence[str]) -> bool:
@@ -817,19 +1165,23 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
 
     Only a block that opens there and closes is taken. It is fine when its
     opening names a language and it holds more than blanks. Any other
-    fenced line stays in the text, where the fixed lines refuse it.
+    fenced line stays in the text, where the fixed lines refuse it. Where
+    the definition says so, one blank line may stand before the block.
     """
     block = spec.get("proposal_block")
     if block is None:
         return lines, []
     last = Template(spec["lines"][-1])
     at = next((index for index, line in enumerate(lines) if not line.inert and last.starts(line.text)), None)
-    opening = _FENCE.match(lines[at + 1].text) if at is not None and at + 1 < len(lines) and lines[at + 1].inert else None
-    if at is None or opening is None:
+    start = None if at is None else at + 1
+    if start is not None and block.get("blank_before") and start + 1 < len(lines) and lines[start].blank:
+        start += 1
+    opening = _FENCE.match(lines[start].text) if start is not None and start < len(lines) and lines[start].inert else None
+    if at is None or start is None or opening is None:
         return lines, []
     fence = opening.group(1)
     end = None
-    for index in range(at + 2, len(lines)):
+    for index in range(start + 1, len(lines)):
         closing = _FENCE.match(lines[index].text)
         if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence) and not closing.group(2).strip():
             end = index
@@ -837,8 +1189,8 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
     if end is None:
         return lines, []
     named = re.fullmatch(block["info_pattern"], opening.group(2).strip()) is not None
-    filled = any(not line.blank for line in lines[at + 2 : end]) or not block["require_content"]
-    findings = [] if named and filled else [Finding(lines[at + 1].place, "unexpected_line")]
+    filled = any(not line.blank for line in lines[start + 1 : end]) or not block["require_content"]
+    findings = [] if named and filled else [Finding(lines[start].place, "unexpected_line")]
     return lines[: at + 1] + lines[end + 1 :], findings
 
 
@@ -852,7 +1204,7 @@ def _body_inline(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> t
     fields, condition = formats.read(spec, Template(spec["first"]), content[0])
     findings = [Finding(content[0].place, condition)] if condition is not None or content[0].inert else []
     more, _ = _read_fixed(formats, spec, content[1:], spec["lines"], content[0])
-    return findings + more + block, fields
+    return findings + _gap(spec, lines, content[0]) + more + block, fields
 
 
 def _facts_inline(formats: Formats, spec: dict[str, Any], parsed: dict[str, Any], facts: Facts) -> list[Finding]:
@@ -893,7 +1245,7 @@ def _body_author_reply(formats: Formats, spec: dict[str, Any], lines: list[Line]
     else:
         findings = [Finding(first.place, "unexpected_line")]
     more, _ = _read_fixed(formats, spec, content[1:], spec["lines"], first)
-    return findings + more, fields
+    return findings + _gap(spec, lines, first) + more, fields
 
 
 def _facts_author_reply(formats: Formats, spec: dict[str, Any], parsed: dict[str, Any], facts: Facts) -> list[Finding]:
@@ -927,7 +1279,7 @@ def _body_reviewer_reply(formats: Formats, spec: dict[str, Any], lines: list[Lin
     agreed = fields.get("resolution") == spec["transfer_resolution"]
     templates = ([spec["transfer_line"]] if agreed else []) + list(spec["lines"])
     more, values = _read_fixed(formats, spec, content[1:], templates, first)
-    return findings + more, {**fields, **values}
+    return findings + _gap(spec, lines, first) + more, {**fields, **values}
 
 
 def _facts_reviewer_reply(formats: Formats, spec: dict[str, Any], parsed: dict[str, Any], facts: Facts) -> list[Finding]:
@@ -961,9 +1313,9 @@ _CHECKERS: dict[str, tuple[Callable[..., tuple[list[Finding], dict[str, Any]]], 
 
 
 def load_cases(formats: Formats) -> dict[str, list[dict[str, Any]]]:
-    """The example cases of every kind. A kind without cases is an error."""
+    """The example cases of every kind the version defines itself. A kind without cases is an error."""
     out: dict[str, list[dict[str, Any]]] = {}
-    for kind in formats.kinds:
+    for kind in formats.own:
         cases = _read_json(formats.root / "cases" / f"{kind}.json")
         fine = isinstance(cases, list) and cases and all(
             isinstance(case, dict)
@@ -996,11 +1348,16 @@ def run_cases(formats: Formats) -> list[tuple[str, int, list[str], list[str]]]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Check that a text follows the format defined for its kind.")
-    parser.add_argument("--formats", default=str(DEFAULT_FORMATS), help="folder of the definitions (default: formats/v1)")
+    parser.add_argument(
+        "--formats",
+        default=str(DEFAULT_ROOT),
+        help="folder that holds every version, or the folder of one version such as formats/v1 (default: formats)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     chk = sub.add_parser("check", help="check one text against the definition of its kind")
     chk.add_argument("kind")
     chk.add_argument("file", help="the text as a file")
+    chk.add_argument("--new", action="store_true", help="hold the text to the latest version of its kind, as a text about to be written")
     how = chk.add_mutually_exclusive_group(required=True)
     how.add_argument("--facts", help="JSON file with the values to compare the text with")
     how.add_argument("--body-only", action="store_true", help="check the text alone and compare no facts")
@@ -1009,19 +1366,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str]]:
-    formats = Formats.load(Path(args.formats))
+    root = Path(args.formats)
+    # A folder named after a version is that version alone. Any other folder holds all of them.
+    alone = Formats.load(root) if re.fullmatch(r"v[1-9][0-9]*", root.name) else None
+    library = Library([alone]) if alone is not None else Library.load(root)
     if args.command == "cases":
-        wrong = run_cases(formats)
-        total = sum(len(cases) for cases in load_cases(formats).values())
-        lines = [f"{kind} case {position} | expected {expected} | got {got}" for kind, position, expected, got in wrong]
-        return (EXIT_BLOCKED if wrong else EXIT_OK), {"cases": total, "differing": len(wrong)}, lines
+        total, lines = 0, []
+        for formats in library.versions:
+            label = "" if alone is not None else f"v{formats.version} "
+            total += sum(len(cases) for cases in load_cases(formats).values())
+            lines += [f"{label}{kind} case {position} | expected {expected} | got {got}" for kind, position, expected, got in run_cases(formats)]
+        return (EXIT_BLOCKED if lines else EXIT_OK), {"cases": total, "differing": len(lines)}, lines
     try:
         body = Path(args.file).read_text(encoding="utf-8")
     except (OSError, ValueError):
         raise FormatError("the file could not be read as text") from None
     facts = None if args.body_only else _read_json(Path(args.facts))
-    findings = formats.check(args.kind, body, facts, body_only=args.body_only)
-    report = {"kind": args.kind, "layers": ["body"] if args.body_only else list(LAYERS), "findings": len(findings)}
+    findings = library.check(args.kind, body, facts, body_only=args.body_only, new=args.new)
+    report = {
+        "kind": args.kind,
+        "version": library.version_of(args.kind, body, new=args.new),
+        "layers": ["body"] if args.body_only else list(LAYERS),
+        "findings": len(findings),
+    }
     return (EXIT_BLOCKED if findings else EXIT_OK), report, [finding.shown() for finding in findings]
 
 

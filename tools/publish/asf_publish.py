@@ -912,8 +912,13 @@ _NO_VERDICT = ("COMMENTED", "PENDING")
 
 
 def _formats() -> Any:
+    """Every version of the definitions. A text that is there already is read by the version it follows.
+
+    A text about to be sent is held to the latest version of its kind
+    (`new=True`): once a newer format is in, the older one is only read.
+    """
     try:
-        return fmt.Formats.load()
+        return fmt.Library.load()
     except fmt.FormatError:
         raise PublishError("the format definitions could not be loaded; nothing was sent") from None
 
@@ -1136,13 +1141,14 @@ class Gate:
         """Every review thread as it is now: the first comment, then its replies in order. Read anew each time."""
         comments = []
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/comments"):
-            user, parent = row.get("user"), row.get("in_reply_to_id")
+            user, parent, review = row.get("user"), row.get("in_reply_to_id"), row.get("pull_request_review_id")
             fine = _is_id(row.get("id")) and (parent is None or _is_id(parent)) and isinstance(row.get("body"), str)
+            fine = fine and (review is None or _is_id(review))
             # Who answers whom is read from these names: one that names no account would pass for the same as another.
             login = _login(user.get("login")) if isinstance(user, dict) else None
             if not fine or login is None:
                 raise PublishError(_ODD_LIST)
-            comments.append({"id": row["id"], "root": parent or row["id"], "author": login, "body": row["body"]})
+            comments.append({"id": row["id"], "root": parent or row["id"], "author": login, "body": row["body"], "review": review})
         threads: dict[int, list[dict[str, Any]]] = {}
         for one in sorted(comments, key=lambda comment: int(comment["id"])):
             threads.setdefault(one["root"], []).append(one)
@@ -1172,13 +1178,13 @@ class Gate:
             facts["role_actor"] = thread[0]["author"] if reviewer else self.pull["author"]
         if not reviewer:
             facts["commits"] = self.commits()
-            return list(self.formats.check("author_reply", reply["body"], facts))
+            return list(self.formats.check("author_reply", reply["body"], facts, new=True))
         facts["head"] = self.pull["head"]
         if start is not None:
             facts["reviewed_head"] = start["head"]
         if thread is not None:
             facts["proposed_issue"] = self._proposed(thread)
-        return list(self.formats.check("reviewer_reply", reply["body"], facts))
+        return list(self.formats.check("reviewer_reply", reply["body"], facts, new=True))
 
     def replies(self, replies: Sequence[dict[str, Any]], start: Optional[dict[str, Any]]) -> list[tuple[str, str]]:
         """Replies sent on their own. The app that opened the pull request answers as its author, any other as a reviewer."""
@@ -1201,7 +1207,7 @@ class Gate:
                 # A range that cannot be shown to lie within one stretch of changes has no place at all.
                 places = []
         facts = {"commit_id": commit_id, "head": self.pull["head"], "location": [path, line, side], "locations": places}
-        return list(self.formats.check("inline", comment["body"], facts))
+        return list(self.formats.check("inline", comment["body"], facts, new=True))
 
     def blocking(self, threads: dict[int, list[dict[str, Any]]], inline: Sequence[str] = (), pending: Optional[dict[int, str]] = None) -> bool:
         """Whether a comment that must be fixed before the merge is open.
@@ -1212,16 +1218,33 @@ class Gate:
         the comments about to be sent and `pending` the replies about to
         be sent, by thread.
         """
-        must = self.formats.kinds["inline"]["required_blocking"]
-        for body in inline:
-            found, fields = self.formats.read_body("inline", body)
-            if found or fields.get("blocking") == must:
-                return True
+        asking, unread = self.required(inline)
+        if asking or unread:
+            return True
         for root, thread in self._must(threads):
             last = {"author": self.actor, "body": pending[root]} if pending and root in pending else thread[-1]
             if self._stands(thread, last) != "closed":
                 return True
         return False
+
+    def required(self, inline: Sequence[str]) -> tuple[int, bool]:
+        """Of the comments about to be sent: how many ask for a fix before the merge, and whether one cannot be read.
+
+        One that cannot be read is reported where it stands. It is not
+        counted here, so the summary is not blamed for it a second time.
+        """
+        must = self.formats.kinds["inline"]["required_blocking"]
+        asking, unread = 0, False
+        for body in inline:
+            found, fields = self.formats.read_body("inline", body, new=True)
+            unread = unread or bool(found)
+            asking += not found and fields.get("blocking") == must
+        return asking, unread
+
+    def asked(self) -> list[str]:
+        """The review items in the order the body asks for them. A body that cannot be read asks for none."""
+        found, fields = self.formats.read_body("pr_checklist", self.pull["body"])
+        return [] if found else list(fields["policies"])
 
     def _must(self, threads: dict[int, list[dict[str, Any]]]) -> Iterator[tuple[int, list[dict[str, Any]]]]:
         """The threads whose first comment must be fixed before the merge. One that cannot be read is among them."""
@@ -1301,10 +1324,13 @@ class Gate:
             "head": self.pull["head"],
             "issues": self.issues(),
             "blocking": self.blocking(threads, [comment["body"] for comment in comments], pending),
+            # What the summary says of the comments it comes with is read against the comments themselves.
+            "blocking_comments": self.required([comment["body"] for comment in comments])[0],
+            "requested": self.asked(),
         }
         if start is not None:
             facts.update(reviewed_head=start["head"], policies=start["policies"])
-        return out + [("summary", finding.shown()) for finding in self.formats.check("review", summary, facts)]
+        return out + [("summary", finding.shown()) for finding in self.formats.check("review", summary, facts, new=True)]
 
     def handovers(self, threads: dict[int, list[dict[str, Any]]]) -> list[str]:
         """What is wrong with the handovers the threads end on.
@@ -1332,7 +1358,7 @@ class Gate:
                 why.append(f"thread {root}: the issue the comment is handed on to is not an issue of this repository")
         return why
 
-    def approval(self, row: dict[str, Any], start: dict[str, Any], blocking: bool) -> list[str]:
+    def approval(self, row: dict[str, Any], start: dict[str, Any], blocking: bool, threads: dict[int, list[dict[str, Any]]]) -> list[str]:
         """What is wrong with an approval as it stands now, and with the boxes of the body read against it."""
         review = self.formats.kinds["review"]
         facts = {
@@ -1341,8 +1367,11 @@ class Gate:
             "reviewed_head": start["head"],
             "head": self.pull["head"],
             "policies": start["policies"],
+            "requested": self.asked(),
             "issues": self.issues(),
             "blocking": blocking,
+            # The comments that came with this very review and must be fixed, as the threads show them now.
+            "blocking_comments": sum(1 for _, thread in self._must(threads) if thread[0]["review"] == row["id"]),
         }
         found, fields = self.formats.read_body("review", row["body"])
         found = list(found) or list(self.formats.check("review", row["body"], facts))
@@ -1415,7 +1444,7 @@ class Gate:
             why.append(f"{moved} comment(s) that must be fixed were settled at a commit that is not the head")
         why += self.handovers(threads)
         for row in standing:
-            why += self.approval(row, start, blocking)
+            why += self.approval(row, start, blocking, threads)
         return why
 
     def before_verdict(self, spec: dict[str, Any], comments: Sequence[dict[str, Any]], start: Optional[dict[str, Any]]) -> None:
@@ -1525,8 +1554,10 @@ def _call_findings(pub: Publisher, agent: str, method: str, path: str, body: Any
             # An issue that is no pull request has no format to keep.
             return []
         for kind in kinds:
-            if not formats.read_body(kind, before or "")[0]:
-                return [(name, finding.shown()) for finding in formats.read_body(kind, text)[0]]
+            # The edit keeps the kind and the version the text followed.
+            own = formats.of(kind, before or "")
+            if own is not None:
+                return [(name, finding.shown()) for finding in own.read_body(kind, text)[0]]
     return []
 
 
@@ -2377,6 +2408,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return EXIT_BLOCKED
     except (PublishError, app.AppError) as stop:
         print(f"error: {stop}", file=sys.stderr)
+        return EXIT_STOPPED
+    except fmt.Undecided:
+        # Which version a text was written in is never picked for it: what it says would depend on the pick.
+        print("error: a text follows more than one version of its format; the run stopped", file=sys.stderr)
         return EXIT_STOPPED
     except Exception as stop:  # noqa: BLE001 - a traceback could carry text that was being checked
         print(f"error: unexpected failure ({type(stop).__name__})", file=sys.stderr)
