@@ -1138,7 +1138,12 @@ class Gate:
         return self._hunks
 
     def threads(self) -> dict[int, list[dict[str, Any]]]:
-        """Every review thread as it is now: the first comment, then its replies in order. Read anew each time."""
+        """Every review thread as it is now: the first comment, then its replies in order. Read anew each time.
+
+        Every text of them is told to be of one version of its kind before
+        anything is made of the threads, so a run never goes on past a text
+        that follows two.
+        """
         comments = []
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/comments"):
             user, parent, review = row.get("user"), row.get("in_reply_to_id"), row.get("pull_request_review_id")
@@ -1148,13 +1153,35 @@ class Gate:
             login = _login(user.get("login")) if isinstance(user, dict) else None
             if not fine or login is None:
                 raise PublishError(_ODD_LIST)
-            comments.append({"id": row["id"], "root": parent or row["id"], "author": login, "body": row["body"], "review": review})
+            # A row that leaves the review out does not say that the comment came with none: only a null says so.
+            told = "pull_request_review_id" in row
+            comments.append({"id": row["id"], "root": parent or row["id"], "author": login, "body": row["body"], "review": review, "review_told": told})
         threads: dict[int, list[dict[str, Any]]] = {}
         for one in sorted(comments, key=lambda comment: int(comment["id"])):
             threads.setdefault(one["root"], []).append(one)
         if any(thread[0]["id"] != root for root, thread in threads.items()):
             raise PublishError(_ODD_LIST)
+        self._told_apart(threads)
         return threads
+
+    def _told_apart(self, threads: dict[int, list[dict[str, Any]]]) -> None:
+        """Read every text of the threads by its kind, whatever it says and whether anything rests on it.
+
+        A first comment is an inline comment. A reply of the account that
+        opened the pull request is its author's, and a reply of anyone else
+        a reviewer's, as is a reply of the account that wrote the first
+        comment. A text that follows two versions of its kind stops the run
+        here: which comment must be fixed and which thread is closed would
+        depend on the version picked for it.
+        """
+        for thread in threads.values():
+            self.formats.read_body("inline", thread[0]["body"])
+            for one in thread[1:]:
+                kinds = {"author_reply"} if one["author"] == self.pull["author"] else {"reviewer_reply"}
+                if one["author"] == thread[0]["author"]:
+                    kinds.add("reviewer_reply")
+                for kind in sorted(kinds):
+                    self.formats.read_body(kind, one["body"])
 
     @staticmethod
     def _thread_of(threads: dict[int, list[dict[str, Any]]], comment_id: int) -> Optional[list[dict[str, Any]]]:
@@ -1361,6 +1388,7 @@ class Gate:
     def approval(self, row: dict[str, Any], start: dict[str, Any], blocking: bool, threads: dict[int, list[dict[str, Any]]]) -> list[str]:
         """What is wrong with an approval as it stands now, and with the boxes of the body read against it."""
         review = self.formats.kinds["review"]
+        must = [thread[0] for _, thread in self._must(threads)]
         facts = {
             "event": "APPROVE",
             "commit_id": row["commit_id"],
@@ -1371,8 +1399,12 @@ class Gate:
             "issues": self.issues(),
             "blocking": blocking,
             # The comments that came with this very review and must be fixed, as the threads show them now.
-            "blocking_comments": sum(1 for _, thread in self._must(threads) if thread[0]["review"] == row["id"]),
+            "blocking_comments": sum(1 for first in must if first["review"] == row["id"]),
         }
+        version = self.formats.of("review", row["body"])
+        if version is not None and "comments" in version.kinds["review"] and not all(first["review_told"] for first in must):
+            # The summary counts the comments that came with it. One that does not say which review it came with may be one of them.
+            return ["which review a comment that must be fixed came with cannot be told, so what the approval counts cannot be read against it"]
         found, fields = self.formats.read_body("review", row["body"])
         found = list(found) or list(self.formats.check("review", row["body"], facts))
         if found:

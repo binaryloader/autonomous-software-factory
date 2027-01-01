@@ -406,6 +406,8 @@ class Hub(support.FakeGitHub):
 
     def seed_root(self, pr: int, number: int, body: str, login: str = CODEX_LOGIN) -> dict[str, Any]:
         made = {"on": pr, "id": number, "body": body, "user": {"login": login}, "html_url": f"https://github.com/{app.REPO}/x/{number}"}
+        # GitHub names the review a comment came with in every row. This one came with none that a test hands in.
+        made["pull_request_review_id"] = None
         self.roots.append(made)
         return made
 
@@ -1888,7 +1890,8 @@ class GateTest(PublishCase):
         given.write_text(json.dumps(spec), encoding="utf-8")
         # Read by the one version each text follows, the thread is closed.
         self.judge(spec, start)
-        for kind in ("inline", "reviewer_reply"):
+        # The author's reply is not the last word of the thread, and nothing is read from it: it is told apart all the same.
+        for kind in ("inline", "author_reply", "reviewer_reply"):
             with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
                 self.fresh()
                 with self.assertRaises(pub.fmt.Undecided):
@@ -1897,6 +1900,34 @@ class GateTest(PublishCase):
                 code, out, err = self.run_main("review", "codex", "7", str(given), "--start", str(start))
                 self.assertEqual((code, out), (pub.EXIT_STOPPED, ""), kind)
                 self.assertIn("more than one version", err)
+            self.assertEqual((self.sent_writes(), self.hub.reviews), ([], []), kind)
+
+    def test_a_text_that_follows_two_versions_stops_a_review_whatever_the_review_says(self) -> None:
+        start = self.start()
+        self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
+        self.hub.seed_reply(7, 501, answered_1())
+        self.hub.seed_reply(7, 501, settled_1(), CODEX_LOGIN)
+        # A comment that is not among the ones that must be fixed, and a thread nobody answered.
+        self.hub.seed_root(7, 502, inline_1(), CODEX_LOGIN)
+        rows = (("R1", "미충족"), ("R2", "충족"))
+        asking = self.good("수정 후 승인", "REQUEST_CHANGES", body=summary("수정 후 승인", rows=rows, must=1), comments=[self.at(body=inline(must=True))])
+        saying = self.good(comments=[self.at()])
+        answers = [{"comment_id": 502, "body": settled("미해결")}]
+        # The new comment that must be fixed settles that the review blocks. The threads are read all the same.
+        for spec in (asking, saying):
+            self.judge(spec, start)
+        self.answer("codex", answers, start)
+        for kind in ("inline", "author_reply", "reviewer_reply"):
+            with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
+                for spec in (asking, saying):
+                    self.fresh()
+                    with self.assertRaises(pub.fmt.Undecided):
+                        pub.submit_review(self.publisher(), "codex", 7, spec, self.record, (), start)
+                    self.assertFalse(self.record.exists())
+                self.fresh()
+                with self.assertRaises(pub.fmt.Undecided):
+                    pub.post_replies(self.publisher(), "codex", 7, answers, self.record, (), start)
+                self.assertFalse(self.record.exists())
             self.assertEqual((self.sent_writes(), self.hub.reviews), ([], []), kind)
 
     def test_replies_that_left_before_the_second_version_are_not_written_again(self) -> None:
@@ -2738,7 +2769,8 @@ class MergeTest(PublishCase):
         self.passes(start)
         message = self.tmp / "message.txt"
         message.write_text(MESSAGE, encoding="utf-8")
-        for kind in ("inline", "reviewer_reply"):
+        # The author's reply is not the last word of the thread, and nothing is read from it: it is told apart all the same.
+        for kind in ("inline", "author_reply", "reviewer_reply"):
             with mock.patch.object(pub, "_formats", return_value=twofold(self.tmp, kind)):
                 for dry_run in (True, False):
                     with self.assertRaises(pub.fmt.Undecided):
@@ -2778,9 +2810,30 @@ class MergeTest(PublishCase):
         self.hub.seed_reply(7, 501, answered())
         self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
         self.held(start, "the approval does not hold as it stands: facts | comment_count_mismatch")
-        # The same comment from an earlier review does not count against it.
+        # The same comment from an earlier review does not count against it, and neither does one that came with no review.
         self.hub.roots[-1]["pull_request_review_id"] = approval["id"] + 1000
         self.passes(start)
+        self.hub.roots[-1]["pull_request_review_id"] = None
+        self.passes(start)
+
+    def test_a_comment_that_does_not_say_which_review_it_came_with_holds_an_approval_that_counts(self) -> None:
+        start = self.ready()
+        untold = "which review a comment that must be fixed came with cannot be told"
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
+        self.passes(start)
+        # The row leaves the review out: the comment may be one the approval came with, and the approval counted none.
+        del self.hub.roots[-1]["pull_request_review_id"]
+        self.assertEqual(self.held(start), [untold + ", so what the approval counts cannot be read against it"])
+        # A comment that need not be fixed is not counted, whatever review it came with.
+        self.hub.roots[-1]["body"] = inline()
+        self.passes(start)
+        self.hub.roots[-1]["body"] = inline(must=True)
+        # An approval of the first version counts no comments, so nothing is read against the review of one.
+        self.hub.reviews[-1]["body"] = summary_1("승인")
+        self.passes(start)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
 
     def test_a_lookup_that_fails_or_comes_back_incomplete_sends_nothing(self) -> None:
         start = self.ready()

@@ -759,6 +759,31 @@ class SecondVersionTest(unittest.TestCase):
         right = wrong.replace(mixed, "- R1 | 미충족 | 게시 순서가 다르다\n- R2 | 미확인 | 링크 대조가 남았다")
         self.assertEqual(latest("review", right, facts), [])
 
+    def test_the_block_of_the_rows_is_the_only_fold_of_the_text(self) -> None:
+        row = "- R1 | 충족 | 본문과 게시 순서가 일치했다"
+        said = lambda text: latest("review", review_2().replace(row, text), REVIEW_FACTS_2)
+        self.assertEqual(said(row), [])
+        # A block written into what a row says, a tag that closes the fold early, and one with a case and an attribute of its own.
+        self.assertEqual(said("- R1 | 충족 | <details><summary>근거</summary>확인했다</details>"), ["unexpected_line"])
+        self.assertEqual(said(row + "</details>"), ["unexpected_line"])
+        self.assertEqual(said("- R1 | 충족 | <DETAILS open>확인했다"), ["unexpected_line"])
+        self.assertEqual(said("- R1 | 충족 | <summary>확인했다"), ["unexpected_line"])
+        # A tag that is only named folds nothing: in a code span it is text. A span that does not close is none.
+        self.assertEqual(said("- R1 | 충족 | 요약에 `<details>` 블록이 하나뿐이다"), [])
+        self.assertEqual(said("- R1 | 충족 | 요약에 ``<details>``와 `</summary>`가 한 번씩 있다"), [])
+        self.assertEqual(said("- R1 | 충족 | 요약에 `<details> 블록이 하나뿐이다"), ["unexpected_line"])
+        self.assertEqual(said("- R1 | 충족 | `<sub>`와 <sub>는 접는 태그가 아니다"), [])
+        # Outside the rows as well: a fold opened in another section would hide what comes after it.
+        elsewhere = lambda old, text: latest("review", review_2().replace(old, text), REVIEW_FACTS_2)
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "<details>회의록과 두 README를 대조했다."), ["unexpected_line"])
+        self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "회의록의 `<details>` 블록을 대조했다."), [])
+        self.assertEqual(elsewhere("없다.", "없다.</details>"), ["unexpected_line"])
+        asked = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", requests="- 근거를 <details>에 넣지 말고 본문에 적어 주세요.")
+        self.assertEqual(latest("review", asked, {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}), ["unexpected_line"])
+        # The first version folds nothing and reads such a row as it did.
+        rows = "- R1 | 충족 | <details> 블록이 하나뿐이다\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다"
+        self.assertEqual(conditions("review", review(rows=rows), REVIEW_FACTS), [])
+
     def test_the_counts_and_the_order_are_held_against_what_was_asked_and_sent(self) -> None:
         self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "blocking_comments": 1}), ["comment_count_mismatch"])
         said_one = review_2(comments="이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 1건이에요.")

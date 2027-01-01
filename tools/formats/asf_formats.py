@@ -821,6 +821,9 @@ def _body_review(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> t
             findings.append(Finding(head.place, "unexpected_line"))
             continue
         findings += readers[what](formats, spec, content, parsed)
+        if "fold" in spec and what != "folded_rows":
+            # The block of the rows is the only fold of the text: one opened elsewhere would hide what comes after it.
+            findings += [Finding(line.place, "unexpected_line") for line in content if _folds(spec["fold"], line)]
     moved = {name for name, result in parsed["results"].items() if result == spec["transfer_result"]}
     if not findings and moved != set(parsed["transfers"]):
         findings.append(Finding("body", "transfer_mismatch"))
@@ -884,8 +887,28 @@ def _read_decision_counts(formats: Formats, spec: dict[str, Any], content: list[
     return findings
 
 
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+
+
+def _folds(fold: dict[str, str], line: Line) -> bool:
+    """Whether a line holds a tag the fold is made of, opening or closing, whatever its case and its attributes.
+
+    A tag that is only named in a code span folds nothing, and neither does
+    one inside a code fence. Anywhere else it opens or closes a block of its
+    own, in the middle of a line as at its start.
+    """
+    names = sorted(set(re.findall(r"</?([A-Za-z][A-Za-z0-9]*)", "".join(fold.values()))))
+    tag = r"<\s*/?\s*(?:" + "|".join(re.escape(name) for name in names) + r")(?![A-Za-z0-9-])"
+    return not line.inert and re.search(tag, _CODE_SPAN.sub("", line.text), re.IGNORECASE) is not None
+
+
 def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
-    """The rows that are laid open, and after them the one block that folds the satisfied ones away."""
+    """The rows that are laid open, and after them the one block that folds the satisfied ones away.
+
+    The three lines of that block are the only tags of a fold in the
+    section. One written into a row would fold a part of it away or close
+    the block early, so the row is not read.
+    """
     fold = spec["fold"]
     body = list(content)
     while body and body[-1].blank:
@@ -926,7 +949,7 @@ def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line
     reached = -1
     for lines, inside in ((laid, False), (folded, True)):
         for line in _content(lines):
-            if line.inert or not row.starts(line.text):
+            if line.inert or not row.starts(line.text) or _folds(fold, line):
                 findings.append(Finding(line.place, "unexpected_line"))
                 continue
             fields, condition = formats.read(spec, row, line)
