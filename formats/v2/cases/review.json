@@ -2006,5 +2006,900 @@
     "expected": [
       "unexpected_line"
     ]
+  },
+  {
+    "name": "3절의 닫지 않은 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n<!-- 회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 닫은 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n<!-- 실제 화면에서 접기 동작은 확인하지 못했다. --> 회의록과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 인라인 코드 안에 쓴 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록의 `<!-- 주석 -->`과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 인용문 안에 쓴 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n> <!-- 인용한 글\n> 회의록과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 접기와 관계없는 태그",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 <sub>작게</sub> 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 꺾쇠 자동 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 <https://example.com>의 안내를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 비교식",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록에서 a < b인 경우와 3 <= 4인 경우를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": []
+  },
+  {
+    "name": "3절의 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[메모]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "주소를 다음 줄에 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[메모]:\nREADME.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "인용 기호와 목록 기호가 겹친 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n> 1. [메모]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "이름을 두 줄에 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[메모\n둘째 줄]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "문단 뒤에 이어 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다.\n[메모]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "콜론 뒤에 설명을 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[메모]: 회의록과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 이름이 있는 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[회의록](README.md)과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": []
+  },
+  {
+    "name": "3절의 이름이 빈 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 [](README.md)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 이름에 공백만 있는 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 [ ](README.md)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 대체 텍스트가 빈 이미지",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 ![](test.png)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 대체 텍스트에 공백만 있는 이미지",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 ![ ](test.png)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 대체 텍스트가 있는 이미지",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 ![접기 블록을 펼친 화면](test.png)을 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": []
+  },
+  {
+    "name": "4절의 코드 블록 안에 쓴 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n```text\n<!-- 실행 기록\n```\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "접은 행의 접기와 관계없는 태그",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | <sub>발언 다섯 건의 본문과 게시 순서가 일치했다.</sub>\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "접은 행의 이름이 빈 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 [](README.md)의 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "펼친 행의 닫지 않은 HTML 주석",
+    "body": "## 1. 판정\n\n수정 후 승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 1개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n- R2 | 미확인 | 링크 대조가 <!-- 남았다.\n\n<details>\n<summary>충족 1개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "REQUEST_CHANGES",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "5절의 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n[메모]: README.md\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "끝줄 모델 값의 접기 태그",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `<details>` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "끝줄 추론 수준 값의 HTML 주석",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `<!--`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "대리 게시 끝줄 작성자 값의 접기 태그",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>작성: <details>Codex · model: `미기록` · effort: `미기록`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "1절 수정 요청에 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n수정 후 승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 4개 중 미충족 2개, 미확인 1개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n- [메모]: README.md\n\n## 2. 검토 항목별 판정\n\n- R1 | 미충족 | 발언 다섯 건의 본문과 게시 순서를 대조했다.\n- R2 | 미충족 | 한국어판과 영어판의 목록을 대조했다.\n- R3 | 미확인 | 링크 57개의 대상을 대조했다.\n\n<details>\n<summary>충족 1개</summary>\n\n- R4 | 충족 | 접기 블록의 제목을 대조했다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "REQUEST_CHANGES",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "필수",
+        "R3": "필수",
+        "R4": "필수"
+      },
+      "requested": [
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "1절 수정 요청의 닫지 않은 HTML 주석",
+    "body": "## 1. 판정\n\n수정 후 승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 4개 중 미충족 2개, 미확인 1개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n- <!-- 바뀌지 않은 줄의 설명이 코드와 달라요. 다음 커밋에서 고쳐 주세요.\n\n## 2. 검토 항목별 판정\n\n- R1 | 미충족 | 발언 다섯 건의 본문과 게시 순서를 대조했다.\n- R2 | 미충족 | 한국어판과 영어판의 목록을 대조했다.\n- R3 | 미확인 | 링크 57개의 대상을 대조했다.\n\n<details>\n<summary>충족 1개</summary>\n\n- R4 | 충족 | 접기 블록의 제목을 대조했다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "REQUEST_CHANGES",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "필수",
+        "R3": "필수",
+        "R4": "필수"
+      },
+      "requested": [
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "이름의 첫 줄이 역슬래시로 끝난 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n[메모\\\n근거]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "기호가 겹치고 이름의 첫 줄이 역슬래시로 끝난 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n> 1. [메모\\\n>    근거]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 이름이 줄바꿈뿐인 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 [\n](README.md)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 대체 텍스트가 줄바꿈뿐인 이미지",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 ![\n](test.png)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 이름이 역슬래시와 줄바꿈뿐인 링크",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 [\\\n](README.md)를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "3절의 대괄호로 쓴 첨자",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록의 a[0]과 두 README를 대조했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": []
+  },
+  {
+    "name": "3절에서 CR만으로 줄을 나눠 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\r\r[메모]: README.md\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "끝줄의 모델 값에 CR만으로 줄을 나눠 쓴 링크 참조 정의",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n<sub>model: `a\r\r[메모]: README.md\r\rb` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "invalid_footer"
+    ]
+  },
+  {
+    "name": "줄 끝이 모두 CRLF인 글",
+    "body": "## 1. 판정\r\n\r\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\r\n\r\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\r\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\r\n\r\n## 2. 검토 항목별 판정\r\n\r\n<details>\r\n<summary>충족 2개</summary>\r\n\r\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\r\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\r\n\r\n</details>\r\n\r\n## 3. 확인한 범위\r\n\r\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\r\n\r\n## 4. 실행한 검사\r\n\r\n상대 링크 57개의 대상 파일이 모두 존재했다.\r\n\r\n## 5. 다음 PR로 미룰 항목\r\n\r\n없다.\r\n\r\n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": []
+  },
+  {
+    "name": "끝줄 바로 앞의 빈 줄에 쓴 단독 CR",
+    "body": "## 1. 판정\n\n승인 | HEAD [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n검토 항목 2개 중 미충족 0개, 미확인 0개, 이관 0개예요.\n이번 리뷰에서 머지 전 수정이 필요한 인라인 의견은 0건이에요.\n\n## 2. 검토 항목별 판정\n\n<details>\n<summary>충족 2개</summary>\n\n- R1 | 충족 | 발언 다섯 건의 본문과 게시 순서가 일치했다.\n- R2 | 충족 | 한국어판과 영어판이 같은 목록을 가리키고 두 판 모두 17건으로 안내한다.\n\n</details>\n\n## 3. 확인한 범위\n\n회의록과 두 README를 대조했다. 실제 화면에서 접기 동작은 확인하지 못했다.\n\n## 4. 실행한 검사\n\n상대 링크 57개의 대상 파일이 모두 존재했다.\n\n## 5. 다음 PR로 미룰 항목\n\n없다.\n\n\r \n<sub>model: `gpt-6.3-astra` · effort: `high`</sub>",
+    "facts": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "commit_id": "0123456789abcdef0123456789abcdef01234567",
+      "reviewed_head": "0123456789abcdef0123456789abcdef01234567",
+      "event": "APPROVE",
+      "blocking": false,
+      "policies": {
+        "R1": "필수",
+        "R2": "이관 가능"
+      },
+      "requested": [
+        "R1",
+        "R2"
+      ],
+      "blocking_comments": 0
+    },
+    "expected": [
+      "unexpected_line"
+    ]
   }
 ]

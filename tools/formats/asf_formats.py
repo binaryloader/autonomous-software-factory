@@ -15,6 +15,11 @@ version before it. A text is read by the one version it follows: texts
 that are already posted keep their version, and a text that follows two
 versions at once stops the check.
 
+A version may name what its texts may not hold: markup that a rendered
+page would hide, or that would hide what comes after it. The checker does
+not render a text. It holds the text as it is written to those patterns,
+and leaves out only the lines the format itself writes.
+
 A condition belongs to one of two layers. Body conditions need nothing but
 the text. Facts conditions compare the text with values the caller looked
 up, such as the head of the pull request or the ids under review. When the
@@ -80,10 +85,21 @@ class Line:
     number: int
     text: str
     inert: bool  # inside a code fence or a quote: never a heading, an item or a footer
+    raw: str  # the line as it was written, with what stands at its end
 
     @property
     def blank(self) -> bool:
         return not self.text.strip()
+
+    @property
+    def bare(self) -> bool:
+        """A blank line as a rendered page reads one: nothing on it but spaces and tabs."""
+        return not self.raw.strip(" \t")
+
+    @property
+    def split(self) -> bool:
+        """A carriage return that no newline follows ends a line on a rendered page, and the checker reads on."""
+        return "\r" in self.raw
 
     @property
     def place(self) -> str:
@@ -96,6 +112,17 @@ _FOOTER_LIKE = re.compile(r"\s*<sub>.*</sub>\s*\Z")
 # Written as a list item or a task box, whatever the marker, the indent or the blanks after it.
 # A bracket that goes on as a link, as in [X](address), opens a paragraph and is no task box.
 _LISTED = re.compile(r"\s*(?:(?:[-*+\u2022]|[0-9]+[.)])(?:\s|\[)|\[[ xX]?\](?!\())")
+
+
+# The marks of lists and quotes a line may stand under, one after another, before what it says.
+_MARKS = r"[ \t]*(?:(?:[-*+\u2022]|[0-9]{1,9}[.)])[ \t]+|>[ \t]*)*"
+# A list item, up to where what it says begins.
+_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)]) {1,4}(?=\S)")
+
+
+def _forbidden(where: str, text: str) -> "re.Pattern[str]":
+    """A pattern of what a text may not hold, compiled the way the checker uses it."""
+    return re.compile(_MARKS + f"(?:{text})") if where == "opening" else re.compile(text)
 
 
 def listed(line: Line) -> bool:
@@ -128,7 +155,7 @@ def read_lines(body: str) -> list[Line]:
     lines: list[Line] = []
     for number, (raw, inside) in enumerate(zip(text.split("\n"), fenced(text)), 1):
         line = raw.rstrip()
-        lines.append(Line(number, line, inside or bool(_QUOTE.match(line))))
+        lines.append(Line(number, line, inside or bool(_QUOTE.match(line)), raw))
     return lines
 
 
@@ -261,6 +288,10 @@ class Formats:
             _pattern(common, common["delegated_footer"], loose=("author", "model", "effort")),
         ]
         self._fact_types = {name: kind for kind, names in common["fact_types"].items() for name in names}
+        # What a text of this version may not hold: a rendered page would hide it, or hide what comes after it.
+        forbidden = common.get("forbidden", {})
+        self._nowhere = [_forbidden("anywhere", text) for text in forbidden.get("anywhere", [])]
+        self._no_opening = [_forbidden("opening", text) for text in forbidden.get("opening", [])]
 
     @classmethod
     def load(cls, root: Path = DEFAULT_FORMATS, base: Optional["Formats"] = None) -> "Formats":
@@ -282,6 +313,7 @@ class Formats:
             if kind not in _FACT_SHAPES:
                 raise FormatError("common.json names a fact type the checker does not know")
         cls._conditions_ok(common["conditions"], common["fact_types"])
+        cls._forbidden_ok(common)
         kinds: dict[str, dict[str, Any]] = dict(base.kinds) if base is not None else {}
         own: list[str] = []
         for path in sorted(root.glob("*.json")):
@@ -308,6 +340,23 @@ class Formats:
         if "review" in kinds and "pr_checklist" not in kinds:
             raise FormatError("review.json reads the policies that pr_checklist.json defines")
         return cls(root, common, kinds, own)
+
+    @staticmethod
+    def _forbidden_ok(common: dict[str, Any]) -> None:
+        """What the texts may not hold is given as patterns: ones that stand nowhere in a line, and ones that open none."""
+        if "forbidden" not in common:
+            return
+        forbidden = common["forbidden"]
+        fine = isinstance(forbidden, dict) and bool(forbidden) and set(forbidden) <= {"anywhere", "opening"}
+        fine = fine and all(isinstance(texts, list) and texts and all(isinstance(text, str) and text for text in texts) for texts in forbidden.values())
+        try:
+            # Each is compiled the way it is used: one that is fine alone may not be where the checker puts it.
+            fine = fine and all(_forbidden(where, text) for where, texts in forbidden.items() for text in texts)
+        except (re.error, OverflowError):
+            # A count of repeats past what the engine holds is raised as an overflow, not as a pattern error.
+            fine = False
+        if not fine:
+            raise FormatError("common.json names what a text may not hold in a way the checker cannot read")
 
     @staticmethod
     def _meanings_ok(name: str, spec: dict[str, Any], meanings: dict[str, str]) -> None:
@@ -461,8 +510,65 @@ class Formats:
         if not spec["footer"]:
             return rest, [Finding(line.place, "invalid_footer") for line in found]
         last = next((line for line in reversed(lines) if not line.blank), None)
-        fine = len(found) == 1 and found[0] is last and any(one.match(found[0].text.strip()) for one in self._footers)
+        read = next((got for got in (one.match(found[0].text.strip()) for one in self._footers) if got), None) if found else None
+        # The tag around the footer is the format's own. What the values say is held to what the text is held to.
+        fine = len(found) == 1 and found[0] is last and read is not None and not any(self.holds(value) for value in read.groupdict().values())
+        fine = fine and not (self._strict and found[0].split)
         return rest, [] if fine else [Finding(found[-1].place if found else "body", "invalid_footer")]
+
+    def holds(self, text: str) -> bool:
+        """Whether a piece of a line holds what this version lets stand nowhere."""
+        return any(one.search(text) for one in self._nowhere)
+
+    @property
+    def _strict(self) -> bool:
+        """Whether this version names what a text may not hold, and so reads lines as a rendered page does."""
+        return bool(self._nowhere or self._no_opening)
+
+    def hidden(self, kind: str, lines: list[Line], found: list[Finding]) -> list[Finding]:
+        """Lines with what a rendered page would hide, or would hide what follows with.
+
+        A line is held to this however it is written: in a code span, a code
+        fence or a quote as well, for the reason the fold's tags are. The
+        lines the format itself writes are left out: the three lines of the
+        fold, and the one code block of a proposal. A block that a line
+        leaves before its closing fence is not all code on the page, so
+        none of it is left out. A line that something was already found on
+        is not reported again. A kind taken from the version before is
+        read as that version reads it.
+        """
+        if kind not in self.own or not self._strict:
+            return []
+        spec = self._spec(kind)
+        fold = spec.get("fold")
+        taken = {finding.place for finding in found}
+        out: list[Finding] = []
+        block = _block_at(spec, lines)
+        if block is not None and _stays(lines, *block):
+            lines = lines[: block[0] + 1] + lines[block[2] + 1 :]
+        for line in lines:
+            if line.place in taken or (fold is not None and _fold_line(self, fold, line)):
+                continue
+            if self.holds(line.text) or any(one.match(line.text) for one in self._no_opening):
+                out.append(Finding(line.place, "unexpected_line"))
+        return out
+
+    def broken(self, kind: str, whole: list[Line], found: list[Finding]) -> list[Finding]:
+        """Lines that a rendered page would end before the checker does.
+
+        A carriage return that no newline follows ends a line on the page,
+        so what comes after it is a line of its own there. Such a line is
+        refused wherever it stands: in the code of a proposal, and on a
+        blank line at the end, which is left out before the text is read.
+        So every line is looked at here as it was written. The footer
+        answers for itself. A line that something was already found on is
+        not reported again.
+        """
+        if kind not in self.own or not self._strict:
+            return []
+        taken = {finding.place for finding in found}
+        signed = lambda line: not line.inert and _FOOTER_LIKE.match(line.text) is not None
+        return [Finding(line.place, "unexpected_line") for line in whole if line.split and line.place not in taken and not signed(line)]
 
     # Checking
 
@@ -474,9 +580,11 @@ class Formats:
         spec = self._spec(kind)
         if not isinstance(body, str):
             raise FormatError("the text to check must be a string")
-        lines, findings = self.take_footer(spec, read_lines(body))
+        whole = read_lines(body)
+        lines, findings = self.take_footer(spec, whole)
         found, parsed = _CHECKERS[kind][0](self, spec, lines)
-        return self._reported(kind, findings + found), parsed
+        found = found + self.broken(kind, whole, findings + found)
+        return self._reported(kind, findings + found + self.hidden(kind, lines, found)), parsed
 
     def without_marks(self, body: str) -> str:
         """A pull request body with the marks of its review items left out.
@@ -902,6 +1010,16 @@ def _folds(fold: dict[str, str], line: Line) -> bool:
     return re.search(tag, line.text, re.IGNORECASE) is not None
 
 
+def _fold_line(formats: Formats, fold: dict[str, str], line: Line) -> bool:
+    """Whether a line is one of the three the fold is made of, from its first character to its last.
+
+    Where such a line may stand is judged where the sections are read.
+    """
+    if line.inert:
+        return False
+    return line.text in (fold["open"], fold["close"]) or _counted(formats, fold["summary"], line) is not None
+
+
 def _read_folded_rows(formats: Formats, spec: dict[str, Any], content: list[Line], parsed: dict[str, Any]) -> list[Finding]:
     """The rows that are laid open, and after them the one block that folds the satisfied ones away.
 
@@ -1192,8 +1310,23 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
     the definition says so, one blank line may stand before the block.
     """
     block = spec.get("proposal_block")
-    if block is None:
+    found = _block_at(spec, lines)
+    if block is None or found is None:
         return lines, []
+    at, start, end = found
+    opening = _FENCE.match(lines[start].text)
+    assert opening is not None
+    named = re.fullmatch(block["info_pattern"], opening.group(2).strip()) is not None
+    filled = any(not line.blank for line in lines[start + 1 : end]) or not block["require_content"]
+    findings = [] if named and filled else [Finding(lines[start].place, "unexpected_line")]
+    return lines[: at + 1] + lines[end + 1 :], findings
+
+
+def _block_at(spec: dict[str, Any], lines: list[Line]) -> Optional[tuple[int, int, int]]:
+    """Where the code block of a proposal stands: the last fixed line, the opening fence and the closing one."""
+    block = spec.get("proposal_block")
+    if block is None:
+        return None
     last = Template(spec["lines"][-1])
     at = next((index for index, line in enumerate(lines) if not line.inert and last.starts(line.text)), None)
     start = None if at is None else at + 1
@@ -1201,20 +1334,51 @@ def _take_block(spec: dict[str, Any], lines: list[Line]) -> tuple[list[Line], li
         start += 1
     opening = _FENCE.match(lines[start].text) if start is not None and start < len(lines) and lines[start].inert else None
     if at is None or start is None or opening is None:
-        return lines, []
+        return None
     fence = opening.group(1)
-    end = None
+    width = _item_width(lines, at, start)
     for index in range(start + 1, len(lines)):
-        closing = _FENCE.match(lines[index].text)
+        line = lines[index]
+        text = line.text
+        if width is not None and not line.bare:
+            if _depth(line) < width:
+                # The item ends on this line, and on the page the block with it: a fence from here on is read from the margin.
+                width = None
+            else:
+                # Inside the item a fence is indented from where the item's text begins, not from the margin.
+                text = line.raw.expandtabs(4)[width:].rstrip()
+        closing = _FENCE.match(text)
         if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence) and not closing.group(2).strip():
-            end = index
-            break
-    if end is None:
-        return lines, []
-    named = re.fullmatch(block["info_pattern"], opening.group(2).strip()) is not None
-    filled = any(not line.blank for line in lines[start + 1 : end]) or not block["require_content"]
-    findings = [] if named and filled else [Finding(lines[start].place, "unexpected_line")]
-    return lines[: at + 1] + lines[end + 1 :], findings
+            return at, start, index
+    return None
+
+
+def _depth(line: Line) -> int:
+    """How many columns a line is indented by."""
+    text = line.raw.expandtabs(4)
+    return len(text) - len(text.lstrip(" "))
+
+
+def _item_width(lines: list[Line], at: int, start: int) -> Optional[int]:
+    """Where the text of the proposal's list item begins, when its code block opens inside the item."""
+    item = _ITEM.match(lines[at].text)
+    if item is None or _depth(lines[start]) < len(item.group(0)):
+        return None
+    return len(item.group(0))
+
+
+def _stays(lines: list[Line], at: int, start: int, end: int) -> bool:
+    """Whether a code block that opens inside the list item of the proposal stays in it to its closing fence.
+
+    On the page a line that is not indented as far as what the item says
+    ends the item, and the block with it: what comes after is no longer
+    code. Only a line of spaces and tabs is blank there: one that holds
+    any other blank character is a line of text, and ends the item like
+    any other. A block that opens outside the item holds every line up to
+    its closing fence.
+    """
+    width = _item_width(lines, at, start)
+    return width is None or all(line.bare or _depth(line) >= width for line in lines[start + 1 : end + 1])
 
 
 def _body_inline(formats: Formats, spec: dict[str, Any], lines: list[Line]) -> tuple[list[Finding], dict[str, Any]]:

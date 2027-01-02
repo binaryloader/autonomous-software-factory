@@ -284,5 +284,132 @@
     "expected": [
       "missing_evidence"
     ]
+  },
+  {
+    "name": "근거의 닫지 않은 HTML 주석",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: <!-- ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 하위 항목에 쓴 링크 참조 정의",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거:\n  - ADR-015에서 HEAD를 먼저 확인하도록 나눴다.\n  - [메모]: README.md",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거의 대체 텍스트가 빈 이미지",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 ![](test.png) 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "미반영 사유의 닫지 않은 HTML 주석",
+    "body": "미반영 | <!-- 기존 표현을 유지한다.\n\n- 근거: 다음 문장에 두 대조의 순서가 나온다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]"
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "근거 뒤에 CR만으로 줄을 나눠 쓴 링크 참조 정의",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.\r\r[메모]: README.md",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
+  },
+  {
+    "name": "줄 끝이 모두 CRLF인 글",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\r\n\r\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": []
+  },
+  {
+    "name": "글 끝의 빈 줄에 쓴 단독 CR",
+    "body": "반영 | [0123456](https://github.com/binaryloader/autonomous-software-factory/commit/0123456789abcdef0123456789abcdef01234567)\n\n- 근거: ADR-015에서 HEAD를 먼저 확인한 뒤 체크 표시를 제외한 본문을 대조하도록 나눴다.\n\r",
+    "facts": {
+      "pr": 103,
+      "thread_pr": 103,
+      "reply_to": 1000000001,
+      "root_id": 1000000001,
+      "actor": "binaryloader-asf-claude[bot]",
+      "role_actor": "binaryloader-asf-claude[bot]",
+      "commits": [
+        "89abcdef0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef01234567"
+      ]
+    },
+    "expected": [
+      "unexpected_line"
+    ]
   }
 ]
