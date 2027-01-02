@@ -1,11 +1,12 @@
 # ADR-001. 독립 리뷰와 머지 권한
 
 - 결정일: 2026-12-31
-- 개정일: 2027-01-02
+- 개정일: 2027-01-03
 - 상태: 채택
 - 출처: Engineering Council 1 회의록 [3.1절](../meetings/ASF-2026-002-engineering-council-1.md#31-리뷰와-라이선스안건-3-4), [9절](../meetings/ASF-2026-002-engineering-council-1.md#9-github-app과-리뷰-기록안건-16), [12절](../meetings/ASF-2026-002-engineering-council-1.md#12-문서-커밋과-독립-승인2027-01-01-안건-21)(안건 3, 16, 21)
 - 개정 근거: [이슈 #23의 역할 분담 합의](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8271825905)와 [머지 명령을 도입한 PR #32](https://github.com/binaryloader/autonomous-software-factory/pull/32)
-- 추가 근거: [이슈 #22의 계정 분리 전 승인 기준](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8282385334)과 [머지 보류 절차](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)
+- 이전 결정: [이슈 #22의 계정 분리 전 승인 기준](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8282385334)과 [머지 보류 절차](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)
+- 이번 개정 근거: [같은 로그인 계정을 유지하기로 한 CEO의 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8310970073), [이슈 #23의 승인과 머지 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311044693), [기록 대조와 중단 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311020305)
 
 ## 1. 배경
 
@@ -17,9 +18,9 @@ PR을 연 계정은 자기 PR을 승인할 수 없다. 리뷰 본문에 승인�
 
 [CEO의 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8310970073)에 따라 Claude Bot과 Codex Bot은 같은 로그인 계정에서 실행한다. 이 결정이 바뀔 때까지 이 저장소의 모든 PR에 [동일한 승인·머지 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311044693)을 적용한다.
 
-첫 푸시 전에 작성과 리뷰를 맡을 Bot을 각각 정한다. 작성과 리뷰는 별도 세션이 맡는다. 리뷰 세션은 변경 작성과 커밋 생성, 작업 브랜치 푸시에 참여하지 않는다. 각 worker는 직접 시작한 세션의 결과만 맡은 Bot으로 게시한다.
+첫 푸시 전에 작성과 리뷰를 맡을 Bot을 각각 정한다. 작성과 리뷰는 별도 세션이 맡는다. 리뷰 세션은 변경 작성과 커밋 생성, 작업 브랜치 푸시에 참여하지 않는다.
 
-작성자는 자기 Bot으로 브랜치를 푸시하고 PR을 연다. 리뷰어는 자기 Bot으로 최신 HEAD를 검토하고 승인한다. 두 경우 모두 Claude Bot만 머지를 요청한다.
+게시 명령은 각 세션을 시작한 쪽이 실행한다. 직접 시작한 세션의 결과만 해당 역할에 배정된 Bot으로 게시한다. 작성자는 자기 Bot으로 브랜치를 푸시하고 PR을 연다. 리뷰어는 자기 Bot으로 최신 HEAD를 검토하고 승인한다. 두 경우 모두 Claude Bot만 머지를 요청한다.
 
 | PR을 연 계정 | 독립 승인에 필요한 계정 | 머지 요청 계정 |
 |---|---|---|
