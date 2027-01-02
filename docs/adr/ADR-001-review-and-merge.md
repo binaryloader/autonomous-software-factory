@@ -1,10 +1,11 @@
 # ADR-001. 독립 리뷰와 머지 권한
 
 - 결정일: 2026-12-31
-- 개정일: 2027-01-01
+- 개정일: 2027-01-02
 - 상태: 채택
 - 출처: Engineering Council 1 회의록 [3.1절](../meetings/ASF-2026-002-engineering-council-1.md#31-리뷰와-라이선스안건-3-4), [9절](../meetings/ASF-2026-002-engineering-council-1.md#9-github-app과-리뷰-기록안건-16), [12절](../meetings/ASF-2026-002-engineering-council-1.md#12-문서-커밋과-독립-승인2027-01-01-안건-21)(안건 3, 16, 21)
 - 개정 근거: [이슈 #23의 역할 분담 합의](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8271825905)와 [머지 명령을 도입한 PR #32](https://github.com/binaryloader/autonomous-software-factory/pull/32)
+- 추가 근거: [이슈 #22의 계정 분리 전 승인 기준](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8282385334)과 [머지 보류 절차](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)
 
 ## 1. 배경
 
@@ -22,6 +23,8 @@ PR을 연 계정은 자기 PR을 승인할 수 없다. 리뷰 본문에 승인�
 | Codex Bot | Claude Bot | Claude Bot |
 
 이 역할 분담은 이 문서와 [ADR-005](ADR-005-authorship.md), [기여 안내](../../CONTRIBUTING.md)의 개정을 머지하고 별도 PR에서 새 절차를 검증한 뒤에 새로 맡는 PR부터 적용한다. 이미 맡은 PR은 기존 절차로 마친다.
+
+두 Bot을 같은 macOS 계정에서 허용하는 동안에는 표의 둘째 행에 제한을 둔다. Codex Bot이 연 PR에서는 Claude Bot의 승인을 독립 승인으로 세지 않고 머지를 보류한다. [허용 목록](../../tools/github-app/README.md#11-허용-목록-준비)은 같은 계정에서 고칠 수 있어 어느 세션이 키를 썼는지 증명하지 못한다. 게시 도구에 이 조건을 검사하는 기능이 들어갈 때까지 운영 절차로 머지 요청을 보류한다.
 
 게시 도구는 승인 제출 전과 머지 전에 PR을 연 계정과 모든 커밋의 작성자와 커미터를 확인한다. GitHub의 작업 브랜치 활동 기록에 나온 계정도 모두 확인한다. 세 기록 중 하나에라도 등장한 Bot의 승인은 인정하지 않는다. 중간 커밋 하나만 푸시해도 승인할 수 없다. 두 Bot이 모두 참여했거나 기록이 부족해 참여 여부를 알 수 없으면 머지를 보류한다.
 

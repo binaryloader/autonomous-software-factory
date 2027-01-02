@@ -1,10 +1,11 @@
 # ADR-005. 문서 작성과 사실 확인의 분담
 
 - 결정일: 2026-12-31
-- 개정일: 2027-01-01
+- 개정일: 2027-01-02
 - 상태: 채택
 - 출처: Engineering Council 1 회의록 [3.2절](../meetings/ASF-2026-002-engineering-council-1.md#32-남은-조사와-설계안건-5부터-9까지), [3.3절](../meetings/ASF-2026-002-engineering-council-1.md#33-공개-기록과-후속-작업안건-10부터-14까지), [12절](../meetings/ASF-2026-002-engineering-council-1.md#12-문서-커밋과-독립-승인2027-01-01-안건-21)(안건 6, 12, 14, 21)
 - 개정 근거: [이슈 #23의 역할 분담 합의](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8271825905)와 [문서 검토와 편집자 계정 도입 조건](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8271822003)
+- 추가 근거: [이슈 #22의 요청별 권한과 게시 계정 제한](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302593020)
 
 ## 1. 배경
 
@@ -39,10 +40,12 @@ Claude와 Codex 모두 개발을 맡을 수 있다. 작업을 맡은 에이전�
 
 ChatGPT 대화 제품을 무인으로 호출할 공식 경로는 아직 확인하지 못했다. 편집자 Bot 도입은 미룬다. ChatGPT 공식 연동 방식을 정할 때 별도 계정이 필요한지 다시 판단한다.
 
-역할에 따라 Bot을 더 둘 수 있다. 먼저 [이슈 #22의 권한 분리 작업](https://github.com/binaryloader/autonomous-software-factory/issues/22)에서 역할마다 요청할 최소 권한을 [GitHub App 등록 도구](../../tools/github-app/README.md)에 고정한다. 계정 소유자만 GitHub App을 등록하고 이 저장소에 한정해 설치할 수 있다. 에이전트는 스스로 권한을 늘릴 수 없다.
+역할에 따라 Bot을 더 둘 수 있다. 그 전에 역할별 최소 권한을 GitHub App 등록 도구에 고정한다. 계정 소유자만 GitHub App을 등록하고 이 저장소에 한정해 설치할 수 있다. 에이전트는 스스로 권한을 늘릴 수 없다.
+
+[이슈 #22](https://github.com/binaryloader/autonomous-software-factory/issues/22)에서는 먼저 실행 환경마다 사용할 Bot을 제한하고 [GitHub App 도구](../../tools/github-app/README.md#26-요청별-설치-토큰-권한)에서 요청별로 설치 토큰 권한을 정한다. HTTP 메서드와 경로가 같으면 Claude Bot과 Codex Bot에 같은 권한 기준을 적용한다. 표에 없는 요청은 보내지 않는다. GitHub가 거절해도 권한을 늘려 다시 시도하지 않는다. 어느 Bot의 승인을 인정할지는 [ADR-001](ADR-001-review-and-merge.md#21-게시와-승인-권한)을 따른다.
 
 ## 3. 근거와 고르지 않은 대안
 
 작업을 맡은 에이전트가 설명까지 쓰면 구현과 사용법을 함께 고칠 수 있다. 리뷰어가 설명을 직접 다시 쓰면 자신이 고친 글을 승인하게 된다. 그래서 리뷰어는 문제와 근거를 남기고 작성자가 수정한다.
 
-Codex가 문서 PR을 직접 열면 별도 편집자 계정 없이도 집필자와 게시 계정이 일치한다. 현재 등록 도구는 두 GitHub App에 같은 권한을 요청한다. 새 계정에도 같은 권한을 부여하면 역할에 필요 없는 작업까지 허용하게 된다.
+Codex가 문서 PR을 직접 열면 별도 편집자 계정 없이도 집필자와 게시 계정이 일치한다. 두 GitHub App은 등록할 때 같은 권한을 요청한다. 설치 토큰을 요청별로 제한해도 새 계정에 같은 설치 권한을 주면 역할에 필요 없는 작업까지 허용하게 된다.
