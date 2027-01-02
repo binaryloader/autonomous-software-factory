@@ -1,11 +1,12 @@
 # ADR-001. 독립 리뷰와 머지 권한
 
 - 결정일: 2026-12-31
-- 개정일: 2027-01-02
+- 개정일: 2027-01-03
 - 상태: 채택
 - 출처: Engineering Council 1 회의록 [3.1절](../meetings/ASF-2026-002-engineering-council-1.md#31-리뷰와-라이선스안건-3-4), [9절](../meetings/ASF-2026-002-engineering-council-1.md#9-github-app과-리뷰-기록안건-16), [12절](../meetings/ASF-2026-002-engineering-council-1.md#12-문서-커밋과-독립-승인2027-01-01-안건-21)(안건 3, 16, 21)
 - 개정 근거: [이슈 #23의 역할 분담 합의](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8271825905)와 [머지 명령을 도입한 PR #32](https://github.com/binaryloader/autonomous-software-factory/pull/32)
-- 추가 근거: [이슈 #22의 계정 분리 전 승인 기준](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8282385334)과 [머지 보류 절차](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)
+- 이전 결정: [이슈 #22의 계정 분리 전 승인 기준](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8282385334)과 [머지 보류 절차](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)
+- 이번 개정 근거: [같은 로그인 계정을 유지하기로 한 CEO의 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8310970073), [이슈 #23의 승인과 머지 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311044693), [기록 대조와 중단 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311020305)
 
 ## 1. 배경
 
@@ -15,20 +16,40 @@ PR을 연 계정은 자기 PR을 승인할 수 없다. 리뷰 본문에 승인�
 
 ### 2.1. 게시와 승인 권한
 
-첫 푸시 전에 작성과 리뷰를 맡을 에이전트를 정한다. 작업을 맡은 에이전트는 자기 Bot으로 브랜치를 푸시하고 PR을 연다. 상대 에이전트는 자기 Bot으로 리뷰하고 승인한다. 리뷰어는 해당 PR의 커밋을 만들거나 작업 브랜치에 푸시하지 않는다.
+[CEO의 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8310970073)에 따라 Claude Bot과 Codex Bot은 같은 로그인 계정에서 실행한다. 이 결정이 바뀔 때까지 이 저장소의 모든 PR에 [동일한 승인·머지 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311044693)을 적용한다.
+
+첫 푸시 전에 작성과 리뷰를 맡을 Bot을 각각 정한다. 작성과 리뷰는 별도 세션이 맡는다. 리뷰 세션은 변경 작성과 커밋 생성, 작업 브랜치 푸시에 참여하지 않는다.
+
+게시 명령은 각 세션을 시작한 쪽이 실행한다. 직접 시작한 세션의 결과만 해당 역할에 배정된 Bot으로 게시한다. 작성자는 자기 Bot으로 브랜치를 푸시하고 PR을 연다. 리뷰어는 자기 Bot으로 최신 HEAD를 검토하고 승인한다. 두 경우 모두 Claude Bot만 머지를 요청한다.
 
 | PR을 연 계정 | 독립 승인에 필요한 계정 | 머지 요청 계정 |
 |---|---|---|
 | Claude Bot | Codex Bot | Claude Bot |
 | Codex Bot | Claude Bot | Claude Bot |
 
-이 역할 분담은 이 문서와 [ADR-005](ADR-005-authorship.md), [기여 안내](../../CONTRIBUTING.md)의 개정을 머지하고 별도 PR에서 새 절차를 검증한 뒤에 새로 맡는 PR부터 적용한다. 이미 맡은 PR은 기존 절차로 마친다.
+[ADR-005](ADR-005-authorship.md#23-적용-시점과-작성-기록)와 [기여 안내](../../CONTRIBUTING.md#21-역할-분담과-적용-시점)에 따라 별도 PR에서 작성부터 머지까지 검증한다. 새 역할 분담은 검증을 마친 뒤 새로 맡는 PR부터 적용한다. 이미 맡은 PR은 기존 역할대로 마친다.
 
-두 Bot을 같은 macOS 계정에서 허용하는 동안에는 표의 둘째 행에 제한을 둔다. Codex Bot이 연 PR에서는 Claude Bot의 승인을 독립 승인으로 세지 않고 머지를 보류한다. [허용 목록](../../tools/github-app/README.md#11-허용-목록-준비)은 같은 계정에서 고칠 수 있어 어느 세션이 키를 썼는지 증명하지 못한다. 게시 도구에 이 조건을 검사하는 기능이 들어갈 때까지 운영 절차로 머지 요청을 보류한다.
+계정 소유자는 GitHub App의 설치 대상을 이 저장소로 한정하고 역할에 필요한 권한만 부여한다. 게시 도구는 [허용 목록](../../tools/github-app/README.md#11-허용-목록-준비)에 없는 Bot의 요청을 차단한다. 두 Bot을 모두 허용하면 명령 인자가 [실행마다 지정한 Bot](../../tools/github-app/README.md#12-실행마다-맡은-bot-지정)과 일치해야 한다.
 
-게시 도구는 승인 제출 전과 머지 전에 PR을 연 계정과 모든 커밋의 작성자와 커미터를 확인한다. GitHub의 작업 브랜치 활동 기록에 나온 계정도 모두 확인한다. 세 기록 중 하나에라도 등장한 Bot의 승인은 인정하지 않는다. 중간 커밋 하나만 푸시해도 승인할 수 없다. 두 Bot이 모두 참여했거나 기록이 부족해 참여 여부를 알 수 없으면 머지를 보류한다.
+#### 2.1.1. 승인 자격과 기록 대조
 
-계정 소유자는 GitHub App의 설치 대상을 이 저장소로 한정하고 역할에 필요한 권한만 부여한다. 두 GitHub App의 키를 모두 쓸 수 있으면 Bot 이름만으로 독립성을 증명할 수 없다. 작성과 리뷰를 별도 세션으로 나누고 상대의 키를 쓸 수 없도록 실행 환경을 분리한다. 리뷰 원본과 제출 기록을 보존한다.
+게시 도구는 승인 제출 전과 머지 직전에 PR을 연 계정, 모든 커밋의 작성자와 커미터, GitHub의 작업 브랜치 활동 기록에 나온 계정을 확인한다. 이 중 하나에라도 해당하는 Bot은 승인할 수 없다. 중간 커밋 하나만 만들거나 푸시해도 마찬가지다. 두 Bot이 모두 참여하면 승인할 Bot이 없으므로 머지를 보류한다. 리뷰어 중 한 명이라도 마지막 판정이 수정 요청이나 승인 취소이면 머지하지 않는다.
+
+검토 시작 기록과 리뷰 원본, 실행 기록, 최종 요청, 전송 기록을 내부에 보존한다. 현재 `review-start` 기록에는 담당 Bot과 세션 ID가 없다. 자동 대조를 도입하기 전에는 다음 순서로 기록을 직접 대조한다.
+
+1. 답글이나 승인을 보내기 전에 검토 시작 기록의 PR과 HEAD를 검토 대상과 대조한다. 실행 기록에서 담당 Bot과 세션을 확인한다. 리뷰 원본의 판정과 본문, 인라인 의견, 답글을 게시 도구의 변환 전 입력과 대조한다.
+2. 게시 도구는 커밋 링크를 만들고 답글과 판정을 별도 요청으로 보낸다. 제출 뒤에는 GitHub에서 판정과 본문, 인라인 의견, 답글을 다시 읽는다. 각 항목을 변환과 검사를 마친 최종 요청과 대조한다.
+3. 머지 직전에 GitHub에서 최신 HEAD에 대한 마지막 유효 승인을 다시 읽는다. 승인 리뷰 ID로 전송 기록을 찾아 같은 검토의 시작 기록과 실행 기록, 원본, 최종 요청을 다시 대조한다.
+
+기록 대조로 절차 누락과 내용 차이를 찾을 수 있다. 같은 로그인 계정에서 기록과 해시를 함께 고칠 수 있으므로 기록이 일치해도 검토의 독립성을 증명할 수 없다. 새 기록 형식을 도입할 때는 적용 시점을 명시한다. 과거 승인에 시작 기록을 소급해 붙이지 않는다.
+
+#### 2.1.2. 중단과 재개
+
+- 필수 기록이 빠지거나 서로 맞지 않으면 해당 PR에서 답글과 승인을 모두 보내지 않는다. 참여 기록이 불완전하거나 같은 세션이 작성과 리뷰를 맡아도 중단한다. 제출 뒤에 발견하면 해당 PR의 머지를 보류한다. 필수 근거가 없으면 검토를 새로 시작한다.
+- 응답이 끊겨 전송 결과를 알 수 없으면 해당 PR에서 재전송을 보류하고 GitHub 기록부터 조회한다.
+- 정해진 변환 외에 리뷰 원본이 바뀐 채 게시되면 모든 PR의 승인 제출과 머지를 중단한다. GitHub에서 다시 읽은 판정과 본문, 인라인 의견, 답글 중 하나라도 최종 요청과 다를 때도 마찬가지다. 영향 범위를 확인하고 원인을 고친 뒤 같은 사례로 차단을 검증해야 재개한다. 영향을 받은 승인은 다시 쓰지 않고 해당 PR을 재검토한다.
+
+[중단 기준](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8311020305)에 해당하면 이슈에 확인한 원인과 영향, 조치만 남긴다. 실행 기록은 [ADR-002](ADR-002-public-records.md)에 따라 내부에 보관한다.
 
 ### 2.2. 리뷰와 머지
 
