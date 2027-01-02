@@ -37,6 +37,9 @@ import asf_github_app as app
 # Built from two parts so that this file passes the publication check of tools/publish.
 TOKEN = "ghs_" + "FAKEinstallationTOKEN0123456789"
 CODE = "a180b1a3d263c81bc6441d7b990bae27d4c10679"
+# What the tests expect is written here on its own, not read from the code under test.
+REPO_NAME = "autonomous-software-factory"
+READ = {"contents": "read", "metadata": "read"}
 _KEY: Optional[str] = None
 
 
@@ -202,7 +205,36 @@ class ConfigCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"ASF_CONFIG_DIR": str(self.tmp / "config")})
         patcher.start()
         self.addCleanup(patcher.stop)
+        os.environ.pop(app.ACTING_ENV, None)
         self.keychain = FakeKeychain()
+        self.allow_bots("claude", "codex")
+        # Most tests act as whichever bot they name. The ones about the choice itself call stop_following().
+        self._following = mock.patch.object(app, "allow", self._follow(app.allow))
+        self._following.start()
+        self.addCleanup(self.stop_following)
+
+    @staticmethod
+    def _follow(real: Callable[[str], None]) -> Callable[[str], None]:
+        def allow(agent: str) -> None:
+            with mock.patch.dict(os.environ, {app.ACTING_ENV: agent}):
+                real(agent)
+
+        return allow
+
+    def stop_following(self) -> None:
+        if self._following is not None:
+            self._following.stop()
+            self._following = None
+
+    def allow_bots(self, *bots: str, raw: Optional[str] = None) -> Path:
+        """Write the list of bots this environment may act as, the way the account owner would."""
+        folder = self.tmp / "config"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / app.ALLOWED_FILE
+        text = raw if raw is not None else json.dumps({"version": app.ALLOWED_VERSION, "bots": list(bots)})
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o600)
+        return path
 
     def install_app(self, agent: str = "claude") -> None:
         answer = app.checked_app(app_answer(), need_pem=True)
@@ -485,6 +517,12 @@ class KeychainTest(unittest.TestCase):
 
 
 class MetadataTest(ConfigCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # These tests start where no directory is there yet.
+        (app.config_dir() / app.ALLOWED_FILE).unlink()
+        app.config_dir().rmdir()
+
     def test_only_public_fields_are_written_for_this_user_only(self) -> None:
         path = app.save_metadata("claude", app.checked_app(app_answer(), need_pem=True))
         text = path.read_text()
@@ -581,9 +619,10 @@ class TokenTest(ConfigCase):
     def test_token_is_limited_to_the_one_repository_and_the_declared_permissions(self) -> None:
         self.install_app()
         github = FakeGitHub().with_app()
-        self.assertEqual(app.installation_token("claude", github, self.keychain), TOKEN)
+        asked = {"issues": "write", "metadata": "read"}
+        self.assertEqual(app.installation_token("claude", github, self.keychain, permissions=asked), TOKEN)
         request = github.sent("POST", r"/app/installations/77/access_tokens")[0]
-        self.assertEqual(request["body"], {"repositories": [app.REPO_NAME], "permissions": app.PERMISSIONS})
+        self.assertEqual(request["body"], {"repositories": [REPO_NAME], "permissions": {"issues": "write", "metadata": "read"}})
         header, claims, signature = request["auth"].split(" ", 1)[1].split(".")
         self.assertTrue(verify_signature(test_key(), f"{header}.{claims}", unpad(signature)))
 
@@ -592,7 +631,7 @@ class TokenTest(ConfigCase):
         github = FakeGitHub().with_app()
         github.selection = "all"
         with self.assertRaises(app.AppError) as caught:
-            app.installation_token("claude", github, self.keychain)
+            app.installation_token("claude", github, self.keychain, permissions=READ)
         self.assertIn("every repository", str(caught.exception))
         self.assertEqual(github.sent("POST", r"/app/installations/.*"), [])
 
@@ -601,16 +640,16 @@ class TokenTest(ConfigCase):
         github = FakeGitHub().with_app()
         github.installed = False
         with self.assertRaises(app.AppError):
-            app.installation_token("claude", github, self.keychain)
+            app.installation_token("claude", github, self.keychain, permissions=READ)
         empty = FakeGitHub()
         empty.on("GET", rf"/repos/{app.REPO}/installation", lambda m, b: (200, {"id": 77, "repository_selection": "selected"}))
         empty.on("POST", r"/app/installations/77/access_tokens", lambda m, b: (201, {"token": ""}))
         with self.assertRaises(app.AppError):
-            app.installation_token("claude", empty, self.keychain)
+            app.installation_token("claude", empty, self.keychain, permissions=READ)
 
     def test_unregistered_agent_is_an_error(self) -> None:
         with self.assertRaises(app.AppError):
-            app.installation_token("codex", FakeGitHub().with_app(), self.keychain)
+            app.installation_token("codex", FakeGitHub().with_app(), self.keychain, permissions=READ)
 
 
 class ServerTest(unittest.TestCase):
@@ -879,7 +918,6 @@ class RegisterTest(ConfigCase):
 
     def test_an_unsafe_directory_is_refused_before_anything_starts(self) -> None:
         directory = app.config_dir()
-        directory.mkdir(parents=True)
         os.chmod(directory, 0o777)
         result, _ = self.run_register(browser=self.browser())
         self.assertIsInstance(result, app.AppError)
@@ -1331,9 +1369,9 @@ class ApiTest(ConfigCase):
         self.assertNotIn(TOKEN, out)
 
     def test_a_response_that_echoes_the_token_is_withheld(self) -> None:
-        self.github.on("GET", rf"{self.base}/echo", lambda m, b: (200, {"oops": TOKEN}))
+        self.github.on("GET", rf"{self.base}/issues/7", lambda m, b: (200, {"oops": TOKEN}))
         with self.assertRaises(app.AppError) as caught:
-            app.api("claude", "GET", f"{self.base}/echo", opener=self.github, runner=self.keychain)
+            app.api("claude", "GET", f"{self.base}/issues/7", opener=self.github, runner=self.keychain)
         self.assertNotIn(TOKEN, str(caught.exception))
 
     def test_githubs_explanation_is_shown_for_refused_calls(self) -> None:
@@ -1470,6 +1508,25 @@ class PushTest(ConfigCase):
 
     def push(self, branch: str = "feat/tool") -> dict[str, Any]:
         return app.push("claude", str(self.local), branch, self.github, self.keychain)
+
+    def tokens_asked(self) -> list[Any]:
+        return [one["body"] for one in self.github.sent("POST", r"/app/installations/77/access_tokens")]
+
+    def test_the_look_before_a_push_asks_for_a_token_that_can_only_read(self) -> None:
+        plan = app.push_plan("claude", str(self.local), "feat/tool", self.github, self.keychain)
+        self.assertEqual(len(plan["commits"]), 2)
+        self.assertEqual(
+            self.tokens_asked(), [{"repositories": [REPO_NAME], "permissions": {"contents": "read", "metadata": "read"}}]
+        )
+        writes = [one for one in self.github.requests if one["method"] != "GET" and "access_tokens" not in one["path"]]
+        self.assertEqual(writes, [])
+        self.assertIsNone(self.github.has("refs/heads/feat/tool"))
+
+    def test_a_push_asks_for_contents_and_nothing_else(self) -> None:
+        self.push()
+        self.assertEqual(
+            self.tokens_asked(), [{"repositories": [REPO_NAME], "permissions": {"contents": "write", "metadata": "read"}}]
+        )
 
     def test_commits_are_rebuilt_with_identical_trees_and_no_author(self) -> None:
         result = self.push()
@@ -1650,6 +1707,335 @@ class PushTest(ConfigCase):
         self.assertIn("different hash", str(caught.exception))
         self.assertIsNone(self.github.has("refs/heads/feat/tool"))
         self.assertEqual(self.github.sent("POST", r".*/git/(commits|refs)"), [])
+
+
+class NeedsTest(unittest.TestCase):
+    """What each request asks its token for. The expectations are written out here."""
+
+    META = {"metadata": "read"}
+    ISSUE_READ = {"issues": "read", "metadata": "read", "pull_requests": "read"}
+    PULL_READ = {"metadata": "read", "pull_requests": "read"}
+    BRANCH_READ = {"contents": "read", "metadata": "read"}
+    ISSUE = {"issues": "write", "metadata": "read"}
+    TALK = {"issues": "write", "metadata": "read", "pull_requests": "write"}
+    PULL = {"metadata": "read", "pull_requests": "write"}
+    BRANCH = {"contents": "write", "metadata": "read"}
+    EXPECTED = (
+        ("GET", "", META),
+        ("GET", "/issues/5", ISSUE_READ),
+        ("GET", "/issues/5/comments?per_page=100&page=2", ISSUE_READ),
+        ("GET", "/issues/comments/9", ISSUE_READ),
+        ("GET", "/labels", ISSUE_READ),
+        ("GET", "/milestones/3", ISSUE_READ),
+        ("GET", "/pulls/41", PULL_READ),
+        ("GET", "/pulls/41/reviews", PULL_READ),
+        ("GET", "/pulls/41/comments", PULL_READ),
+        ("GET", "/pulls/41/files", PULL_READ),
+        ("GET", "/pulls/41/commits", PULL_READ),
+        ("GET", "/pulls/comments/9", PULL_READ),
+        ("GET", "/git/ref/heads/main", BRANCH_READ),
+        ("GET", "/git/trees/0a1b?recursive=1", BRANCH_READ),
+        ("GET", "/git/blobs/0a1b", BRANCH_READ),
+        ("GET", "/commits/0a1b", BRANCH_READ),
+        ("GET", "/compare/main...feat/x", BRANCH_READ),
+        ("GET", "/contents/config/bots.json?ref=0a1b", BRANCH_READ),
+        ("GET", "/activity?ref=refs/heads/x&per_page=100", BRANCH_READ),
+        ("GET", "/branches/main", BRANCH_READ),
+        ("POST", "/issues", ISSUE),
+        ("PATCH", "/issues/5", TALK),
+        ("POST", "/issues/5/comments", TALK),
+        ("PATCH", "/issues/comments/9", TALK),
+        ("DELETE", "/issues/comments/9", TALK),
+        ("POST", "/issues/5/labels", TALK),
+        ("PUT", "/issues/5/labels", TALK),
+        ("DELETE", "/issues/5/labels/type:bug", TALK),
+        ("POST", "/labels", TALK),
+        ("PATCH", "/labels/type:bug", TALK),
+        ("POST", "/milestones", TALK),
+        ("PATCH", "/milestones/3", TALK),
+        ("POST", "/pulls", PULL),
+        ("PATCH", "/pulls/41", PULL),
+        ("POST", "/pulls/41/reviews", PULL),
+        ("PUT", "/pulls/41/reviews/7", PULL),
+        ("POST", "/pulls/41/comments", PULL),
+        ("POST", "/pulls/41/comments/9/replies", PULL),
+        ("PATCH", "/pulls/comments/9", PULL),
+        ("DELETE", "/pulls/comments/9", PULL),
+        ("PUT", "/pulls/41/merge", BRANCH),
+    )
+    REFUSED = (
+        ("PATCH", ""),
+        ("DELETE", ""),
+        ("GET", "/hooks"),
+        ("GET", "/collaborators"),
+        ("GET", "/actions/runs"),
+        ("GET", "/issuesX"),
+        ("POST", "/git/refs"),
+        ("PATCH", "/git/refs/heads/main"),
+        ("DELETE", "/git/refs/heads/feat/x"),
+        ("POST", "/git/blobs"),
+        ("PUT", "/contents/README.md"),
+        ("DELETE", "/contents/README.md"),
+        ("DELETE", "/issues/5"),
+        ("POST", "/issues/5/comments/"),
+        ("POST", "/pulls/41/requested_reviewers"),
+        ("PUT", "/pulls/41/update-branch"),
+        ("DELETE", "/pulls/41/reviews/7"),
+        ("PUT", "/pulls/41/reviews/7/dismissals"),
+        ("POST", "/pulls/41/merge"),
+        ("DELETE", "/labels/type:bug"),
+        ("DELETE", "/milestones/3"),
+        ("POST", "/forks"),
+        ("TRACE", "/issues/5"),
+    )
+
+    def setUp(self) -> None:
+        self.base = f"/repos/binaryloader/{REPO_NAME}"
+
+    def test_every_request_asks_for_what_is_written_here(self) -> None:
+        for method, path, wanted in self.EXPECTED:
+            self.assertEqual(app.needs(method, self.base + path), wanted, f"{method} {path}")
+
+    def test_no_row_of_the_table_is_left_without_an_expectation(self) -> None:
+        for verb, pattern, _ in app.NEEDS:
+            covered = [
+                path
+                for method, path, _ in self.EXPECTED
+                if method == verb and re.fullmatch(pattern, urllib.parse.urlsplit(path).path)
+            ]
+            self.assertTrue(covered, f"{verb} {pattern}")
+
+    def test_nothing_asks_for_all_the_app_holds_and_reads_never_ask_to_write(self) -> None:
+        held = {"contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write"}
+        for verb, pattern, wanted in app.NEEDS:
+            self.assertNotEqual(dict(wanted), held, f"{verb} {pattern}")
+            self.assertEqual(wanted["metadata"], "read")
+            if verb == "GET":
+                self.assertEqual(set(wanted.values()), {"read"}, pattern)
+
+    def test_requests_outside_the_table_are_refused(self) -> None:
+        for method, path in self.REFUSED:
+            with self.assertRaises(app.AppError, msg=f"{method} {path}"):
+                app.needs(method, self.base + path)
+        for path in ("/repos/binaryloader/other/issues/5", f"{self.base}-fork/issues/5", "/user", "/app"):
+            with self.assertRaises(app.AppError, msg=path):
+                app.needs("GET", path)
+
+    def test_the_answer_is_a_copy(self) -> None:
+        app.needs("GET", f"{self.base}/issues/5")["issues"] = "write"
+        self.assertEqual(app.needs("GET", f"{self.base}/issues/5"), self.ISSUE_READ)
+
+
+class NarrowTokenTest(ConfigCase):
+    """The token of one request holds what that request needs and nothing else."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.install_app()
+        self.github = FakeGitHub().with_app()
+        self.base = f"/repos/binaryloader/{REPO_NAME}"
+        self.looked_up = len(self.keychain.calls)
+
+    def asked(self) -> list[Any]:
+        return [one["body"] for one in self.github.sent("POST", r"/app/installations/77/access_tokens")]
+
+    def test_each_call_asks_for_its_own_permissions(self) -> None:
+        self.github.on("GET", rf"{self.base}/pulls/41", lambda m, b: (200, {"number": 41}))
+        self.github.on("POST", rf"{self.base}/issues/5/comments", lambda m, b: (201, {"id": 1}))
+        self.github.on("POST", rf"{self.base}/pulls/41/reviews", lambda m, b: (200, {"id": 2}))
+        self.github.on("PUT", rf"{self.base}/pulls/41/merge", lambda m, b: (200, {"merged": True}))
+        app.api("claude", "GET", f"{self.base}/pulls/41", opener=self.github, runner=self.keychain)
+        app.api("claude", "POST", f"{self.base}/issues/5/comments", {"body": "글"}, self.github, self.keychain)
+        app.api("claude", "POST", f"{self.base}/pulls/41/reviews", {"event": "COMMENT"}, self.github, self.keychain)
+        app.api("claude", "PUT", f"{self.base}/pulls/41/merge", {"sha": "0a1b"}, self.github, self.keychain)
+        self.assertEqual(
+            self.asked(),
+            [
+                {"repositories": [REPO_NAME], "permissions": {"metadata": "read", "pull_requests": "read"}},
+                {"repositories": [REPO_NAME], "permissions": {"issues": "write", "metadata": "read", "pull_requests": "write"}},
+                {"repositories": [REPO_NAME], "permissions": {"metadata": "read", "pull_requests": "write"}},
+                {"repositories": [REPO_NAME], "permissions": {"contents": "write", "metadata": "read"}},
+            ],
+        )
+
+    def test_a_request_outside_the_table_reads_no_key_and_sends_nothing(self) -> None:
+        for method, path in (("POST", "/git/refs"), ("PUT", "/contents/README.md"), ("GET", "/collaborators")):
+            with self.assertRaises(app.AppError) as caught:
+                app.api("claude", method, self.base + path, {"x": 1}, self.github, self.keychain)
+            self.assertIn("no token was asked for", str(caught.exception))
+        self.assertEqual(self.github.requests, [])
+        self.assertEqual(len(self.keychain.calls), self.looked_up)
+
+    def test_more_than_the_app_holds_is_refused_before_the_key_is_read(self) -> None:
+        for wanted in (
+            {},
+            {"administration": "write", "metadata": "read"},
+            {"contents": "admin"},
+            {"metadata": "write"},
+            {"workflows": "write"},
+            {"contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write", "actions": "read"},
+        ):
+            with self.assertRaises(app.AppError, msg=str(wanted)):
+                app.installation_token("claude", self.github, self.keychain, permissions=wanted)
+        with self.assertRaises(TypeError):
+            app.installation_token("claude", self.github, self.keychain)  # type: ignore[call-arg]
+        self.assertEqual(self.github.requests, [])
+        self.assertEqual(len(self.keychain.calls), self.looked_up)
+
+    def test_a_refusal_by_github_is_not_answered_with_a_wider_request(self) -> None:
+        refusal = {"message": "Resource not accessible by integration"}
+        self.github.on("POST", rf"{self.base}/issues/5/comments", lambda m, b: (403, refusal))
+        with self.assertRaises(app.ApiError) as caught:
+            app.api("claude", "POST", f"{self.base}/issues/5/comments", {"body": "글"}, self.github, self.keychain)
+        self.assertEqual(caught.exception.status, 403)
+        self.assertEqual(
+            self.asked(),
+            [{"repositories": [REPO_NAME], "permissions": {"issues": "write", "metadata": "read", "pull_requests": "write"}}],
+        )
+        self.assertEqual(len(self.github.sent("POST", rf"{self.base}/issues/5/comments")), 1)
+
+    def test_a_token_github_will_not_narrow_is_not_asked_for_again(self) -> None:
+        github = FakeGitHub()
+        github.on("POST", r"/app/installations/77/access_tokens", lambda m, b: (422, {"message": "The permissions requested are not granted"}))
+        github.with_app()
+        with self.assertRaises(app.AppError):
+            app.api("claude", "GET", f"{self.base}/issues/5", opener=github, runner=self.keychain)
+        self.assertEqual(len(github.sent("POST", r"/app/installations/77/access_tokens")), 1)
+        self.assertEqual(github.sent("GET", rf"{self.base}/issues/5"), [])
+
+
+class AllowTest(ConfigCase):
+    """Which bot this environment may act as. Nothing is looked up for a bot that is refused."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.install_app("claude")
+        self.install_app("codex")
+        self.stop_following()
+        self.github = FakeGitHub().with_app()
+        self.base = f"/repos/binaryloader/{REPO_NAME}"
+        self.github.on("GET", rf"{self.base}/issues/5", lambda m, b: (200, {"number": 5}))
+        self.opened: list[str] = []
+        self.looked_up = len(self.keychain.calls)
+
+    def acting(self, name: Optional[str]) -> Any:
+        return mock.patch.dict(os.environ, {} if name is None else {app.ACTING_ENV: name})
+
+    def entries(self, agent: str) -> tuple[Callable[[], Any], ...]:
+        here = str(self.tmp)
+        return (
+            lambda: app.api(agent, "GET", f"{self.base}/issues/5", opener=self.github, runner=self.keychain),
+            lambda: app.api(agent, "TRACE", "/user", opener=self.github, runner=self.keychain),
+            lambda: app.status(agent, self.github, self.keychain),
+            lambda: app.app_jwt(agent, self.keychain),
+            lambda: app.installation_token(agent, self.github, self.keychain, permissions=READ),
+            lambda: app.push_plan(agent, here, "feat/x", self.github, self.keychain),
+            lambda: app.push(agent, here, "feat/x", self.github, self.keychain),
+            lambda: app.register(agent, "not a valid name!!", 0, True, 10, self.github, self.keychain, self.opened.append),
+        )
+
+    def assert_refused(self, agent: str) -> None:
+        for number, entry in enumerate(self.entries(agent), 1):
+            with self.assertRaises(app.NotAllowed, msg=f"entry {number}"):
+                entry()
+        self.assertEqual(self.github.requests, [])
+        self.assertEqual(len(self.keychain.calls), self.looked_up)
+        self.assertEqual(self.opened, [])
+
+    def assert_goes_through(self, agent: str) -> None:
+        out = app.api(agent, "GET", f"{self.base}/issues/5", opener=self.github, runner=self.keychain)
+        self.assertEqual(json.loads(out), {"number": 5})
+        self.assertEqual(len(self.github.sent("GET", rf"{self.base}/issues/5")), 1)
+        self.github.requests.clear()
+        self.looked_up = len(self.keychain.calls)
+
+    def test_without_a_list_no_bot_is_allowed(self) -> None:
+        (app.config_dir() / app.ALLOWED_FILE).unlink()
+        for name in (None, "claude", "codex"):
+            with self.acting(name):
+                self.assert_refused("claude")
+                self.assert_refused("codex")
+
+    def test_a_list_that_cannot_be_trusted_allows_nothing(self) -> None:
+        broken = (
+            "",
+            "{not json",
+            "[]",
+            '["claude"]',
+            '{"bots": ["claude"]}',
+            '{"version": 1}',
+            '{"version": 1, "bots": []}',
+            '{"version": 1, "bots": "claude"}',
+            '{"version": 1, "bots": ["claude", "claude"]}',
+            '{"version": 1, "bots": ["claude", "gemini"]}',
+            '{"version": 1, "bots": [["claude"]]}',
+            '{"version": 2, "bots": ["claude"]}',
+            '{"version": true, "bots": ["claude"]}',
+            '{"version": "1", "bots": ["claude"]}',
+            '{"version": 1, "bots": ["claude"], "default": "claude"}',
+            '{"version": 1, "bots": ["Claude"]}',
+            '{"version": 1, "bots": ["*"]}',
+        )
+        for raw in broken:
+            self.allow_bots(raw=raw)
+            with self.acting("claude"), self.subTest(raw=raw):
+                self.assert_refused("claude")
+
+    def test_a_list_others_could_have_written_allows_nothing(self) -> None:
+        path = self.allow_bots("claude")
+        with self.acting("claude"):
+            self.assert_goes_through("claude")
+            os.chmod(path, 0o666)
+            self.assert_refused("claude")
+            os.chmod(path, 0o600)
+            os.chmod(path.parent, 0o777)
+            self.assert_refused("claude")
+            os.chmod(path.parent, 0o700)
+            path.unlink()
+            elsewhere = self.tmp / "elsewhere.json"
+            elsewhere.write_text(json.dumps({"version": 1, "bots": ["claude"]}))
+            os.symlink(elsewhere, path)
+            self.assert_refused("claude")
+
+    def test_a_directory_behind_a_symbolic_link_allows_nothing(self) -> None:
+        real = self.tmp / "config"
+        link = self.tmp / "link"
+        os.symlink(real, link)
+        with mock.patch.dict(os.environ, {"ASF_CONFIG_DIR": str(link), app.ACTING_ENV: "claude"}):
+            self.assert_refused("claude")
+
+    def test_one_allowed_bot_needs_no_choice_and_the_other_is_refused(self) -> None:
+        self.allow_bots("claude")
+        for name in (None, "claude", "codex"):
+            with self.acting(name):
+                self.assert_goes_through("claude")
+                self.assert_refused("codex")
+
+    def test_where_two_bots_are_allowed_each_run_names_the_one_it_acts_as(self) -> None:
+        self.allow_bots("claude", "codex")
+        for name in (None, "", "gemini", "claude,codex", "Claude", " claude"):
+            with self.acting(name):
+                self.assert_refused("claude")
+                self.assert_refused("codex")
+        with self.acting("claude"):
+            self.assert_refused("codex")
+            self.assert_goes_through("claude")
+        with self.acting("codex"):
+            self.assert_refused("claude")
+            self.assert_goes_through("codex")
+
+    def test_an_unknown_agent_is_refused_like_any_other(self) -> None:
+        with self.acting("claude"):
+            self.assert_refused("gemini")
+
+    def test_the_command_line_stops_the_same_way(self) -> None:
+        self.allow_bots("claude")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = app.main(["status", "codex"])
+        self.assertEqual((code, out.getvalue()), (1, ""))
+        self.assertEqual(err.getvalue().count("\n"), 1)
+        self.assertIn("may not act as 'codex'", err.getvalue())
 
 
 class CliTest(ConfigCase):

@@ -2424,6 +2424,9 @@ def run(args: argparse.Namespace, rules: Rules) -> dict[str, Any]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command != "check":
+            # Before the rules are read: a run that may not act as this bot looks nothing up.
+            app.allow(args.agent)
         print(json.dumps(run(args, Rules.load()), indent=2, ensure_ascii=False))
     except Blocked as stop:
         for finding in stop.findings:

@@ -79,6 +79,52 @@ PERMISSIONS = {
     "metadata": "read",
     "pull_requests": "write",
 }
+# What one request asks its token for. PERMISSIONS is what the app holds; no
+# request asks for all of it.
+_ASK_META = {"metadata": "read"}
+_ASK_ISSUE_READ = {"issues": "read", "metadata": "read", "pull_requests": "read"}
+_ASK_PULL_READ = {"metadata": "read", "pull_requests": "read"}
+_ASK_ISSUE = {"issues": "write", "metadata": "read"}
+# An issue number can be a pull request, and GitHub then wants the other permission.
+_ASK_TALK = {"issues": "write", "metadata": "read", "pull_requests": "write"}
+_ASK_PULL = {"metadata": "read", "pull_requests": "write"}
+_ASK_BRANCH_READ = {"contents": "read", "metadata": "read"}
+_ASK_BRANCH = {"contents": "write", "metadata": "read"}
+# The requests api() sends under /repos/<owner>/<name> and what each is asked
+# with. A request that no row names is refused before a token is asked for,
+# and a refusal by GitHub is never answered with a wider request.
+NEEDS: tuple[tuple[str, str, Mapping[str, str]], ...] = (
+    ("GET", r"", _ASK_META),
+    ("GET", r"/(?:issues|labels|milestones)(?:/.*)?", _ASK_ISSUE_READ),
+    ("GET", r"/pulls(?:/.*)?", _ASK_PULL_READ),
+    ("GET", r"/(?:git|commits|compare|contents|activity|branches)(?:/.*)?", _ASK_BRANCH_READ),
+    ("POST", r"/issues", _ASK_ISSUE),
+    ("PATCH", r"/issues/\d+", _ASK_TALK),
+    ("POST", r"/issues/\d+/comments", _ASK_TALK),
+    ("PATCH", r"/issues/comments/\d+", _ASK_TALK),
+    ("DELETE", r"/issues/comments/\d+", _ASK_TALK),
+    ("POST", r"/issues/\d+/labels", _ASK_TALK),
+    ("PUT", r"/issues/\d+/labels", _ASK_TALK),
+    ("DELETE", r"/issues/\d+/labels/[^/]+", _ASK_TALK),
+    ("POST", r"/labels", _ASK_TALK),
+    ("PATCH", r"/labels/[^/]+", _ASK_TALK),
+    ("POST", r"/milestones", _ASK_TALK),
+    ("PATCH", r"/milestones/\d+", _ASK_TALK),
+    ("POST", r"/pulls", _ASK_PULL),
+    ("PATCH", r"/pulls/\d+", _ASK_PULL),
+    ("POST", r"/pulls/\d+/reviews", _ASK_PULL),
+    ("PUT", r"/pulls/\d+/reviews/\d+", _ASK_PULL),
+    ("POST", r"/pulls/\d+/comments", _ASK_PULL),
+    ("POST", r"/pulls/\d+/comments/\d+/replies", _ASK_PULL),
+    ("PATCH", r"/pulls/comments/\d+", _ASK_PULL),
+    ("DELETE", r"/pulls/comments/\d+", _ASK_PULL),
+    ("PUT", r"/pulls/\d+/merge", _ASK_BRANCH),
+)
+_LEVELS = {"read": 1, "write": 2}
+# The bots this environment may act as, and the one a run acts as.
+ALLOWED_FILE = "allowed.json"
+ALLOWED_VERSION = 1
+ACTING_ENV = "ASF_BOT"
 KEYCHAIN_SERVICE = "asf-github-app"
 SECURITY = "/usr/bin/security"
 OPENSSL = "/usr/bin/openssl"
@@ -117,6 +163,10 @@ CALLBACK_PAGE = (
 
 class AppError(Exception):
     """A failure the caller sees as one line. It never carries a secret."""
+
+
+class NotAllowed(AppError):
+    """This environment may not act as the bot that was named. Nothing was read or sent."""
 
 
 class ApiError(AppError):
@@ -440,6 +490,64 @@ def metadata_path(agent: str) -> Path:
     return config_dir() / f"{agent}.json"
 
 
+def allowed_bots() -> tuple[str, ...]:
+    """The bots this environment may act as, as the account owner wrote them down.
+
+    There is no default. A missing or unreadable list allows nothing.
+    """
+    directory = config_dir()
+    path = directory / ALLOWED_FILE
+    try:
+        if directory.is_symlink() or path.is_symlink():
+            raise NotAllowed("the list of allowed bots is behind a symbolic link; nothing was read or sent")
+        for place in (directory, path):
+            info = os.lstat(place)
+            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
+                raise NotAllowed(
+                    "the list of allowed bots belongs to another user or lets others write to it; "
+                    "nothing was read or sent"
+                )
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise NotAllowed(f"no bot is allowed in this environment; the account owner lists them in {ALLOWED_FILE}") from None
+    except (OSError, ValueError):
+        raise NotAllowed("the list of allowed bots could not be read; nothing was read or sent") from None
+    bots = data.get("bots") if isinstance(data, dict) else None
+    fine = (
+        isinstance(data, dict)
+        and set(data) == {"version", "bots"}
+        and type(data["version"]) is int
+        and data["version"] == ALLOWED_VERSION
+        and isinstance(bots, list)
+        and bool(bots)
+        and all(isinstance(one, str) and one in AGENTS for one in bots)
+        and len(set(bots)) == len(bots)
+    )
+    if not fine:
+        raise NotAllowed("the list of allowed bots has an unexpected form; nothing was read or sent")
+    return tuple(bots)
+
+
+def allow(agent: str) -> None:
+    """Stop unless this environment may act as `agent` in this run.
+
+    It comes before the Keychain, the network and any other lookup made for
+    the agent. Where more than one bot is allowed, the run has to name the one
+    it acts as, so that a mistyped name stops here.
+
+    This keeps a mistake from going out. It is no boundary: a process of the
+    same macOS user can read the list and the Keychain itself.
+    """
+    bots = allowed_bots()
+    if agent not in bots:
+        raise NotAllowed(f"this environment may not act as '{agent}'; nothing was read or sent")
+    if len(bots) > 1 and os.environ.get(ACTING_ENV) != agent:
+        raise NotAllowed(
+            f"this environment may act as more than one bot, so {ACTING_ENV} has to name the one this run acts as; "
+            "nothing was read or sent"
+        )
+
+
 def is_registered(agent: str) -> bool:
     path = metadata_path(agent)
     return path.exists() or path.is_symlink()
@@ -602,6 +710,7 @@ def make_jwt(app_id: int, pem: str, now: Optional[int] = None, runner: Callable[
 
 
 def app_jwt(agent: str, runner: Callable[..., Any] = subprocess.run) -> str:
+    allow(agent)
     meta = load_metadata(agent)
     return make_jwt(meta["id"], keychain_load(agent, meta["id"], runner), runner=runner)
 
@@ -628,10 +737,43 @@ def installation(
     return data
 
 
+def needs(method: str, path: str) -> dict[str, str]:
+    """What a request is asked with. A request that no row of NEEDS names is refused here."""
+    route = urllib.parse.urlsplit(path).path
+    prefix = f"/repos/{REPO}"
+    if route == prefix or route.startswith(prefix + "/"):
+        for verb, pattern, wanted in NEEDS:
+            if verb == method and re.fullmatch(pattern, route[len(prefix) :]):
+                return dict(wanted)
+    raise AppError("no permission is defined for this request; no token was asked for")
+
+
+def _held(permissions: Mapping[str, str]) -> dict[str, str]:
+    """The permissions as they go into a token request, or an error when the app does not hold them."""
+    asked = dict(permissions)
+    fine = bool(asked) and all(
+        name in PERMISSIONS and level in _LEVELS and _LEVELS[level] <= _LEVELS[PERMISSIONS[name]]
+        for name, level in asked.items()
+    )
+    if not fine:
+        raise AppError("the token was asked for more than the app holds; no token was asked for")
+    return asked
+
+
 def installation_token(
-    agent: str, opener: Optional[Callable[..., Any]] = None, runner: Callable[..., Any] = subprocess.run
+    agent: str,
+    opener: Optional[Callable[..., Any]] = None,
+    runner: Callable[..., Any] = subprocess.run,
+    *,
+    permissions: Mapping[str, str],
 ) -> str:
-    """A one-hour token limited to the one repository. Never print it."""
+    """A one-hour token limited to the one repository and to `permissions`. Never print it.
+
+    The caller names what the request needs. There is no default and no second,
+    wider request when GitHub refuses.
+    """
+    allow(agent)
+    asked = _held(permissions)
     jwt = app_jwt(agent, runner)
     found = installation(jwt, opener)
     if found is None:
@@ -642,7 +784,7 @@ def installation_token(
         "POST",
         f"/app/installations/{found['id']}/access_tokens",
         bearer=jwt,
-        body={"repositories": [REPO_NAME], "permissions": dict(PERMISSIONS)},
+        body={"repositories": [REPO_NAME], "permissions": asked},
         label="the installation token request",
         opener=opener,
     )
@@ -823,6 +965,7 @@ def register(
     browser: Callable[[str], Any] = webbrowser.open,
     sleeper: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
+    allow(agent)
     if not _APP_NAME.match(name):
         raise AppError("the app name may hold letters, digits, spaces and hyphens, 34 characters at most")
     with registration_lock(prepare_config_dir()):
@@ -936,6 +1079,7 @@ def _register(
 def status(
     agent: str, opener: Optional[Callable[..., Any]] = None, runner: Callable[..., Any] = subprocess.run
 ) -> dict[str, Any]:
+    allow(agent)
     report: dict[str, Any] = {"agent": agent, "registered": False}
     if not is_registered(agent):
         return report
@@ -985,10 +1129,11 @@ def api(
 
     Pass the request body either as `body` or, already serialised, as `data`.
     """
+    allow(agent)
     if method not in _METHODS:
         raise AppError(f"the method must be one of {', '.join(_METHODS)}")
     checked = checked_api_path(path)
-    token = installation_token(agent, opener, runner)
+    token = installation_token(agent, opener, runner, permissions=needs(method, checked))
     answer = github_call(method, checked, bearer=token, body=body, explain=True, opener=opener, data=data)
     text = json.dumps(answer, ensure_ascii=False, indent=2)
     if token in text:
@@ -1085,9 +1230,10 @@ def push_plan(
     opener: Optional[Callable[..., Any]] = None,
     runner: Callable[..., Any] = subprocess.run,
 ) -> dict[str, Any]:
-    """Tell what push() would publish, without publishing anything."""
+    """Tell what push() would publish, without publishing anything. Its token can only read."""
+    allow(agent)
     local_ref = _checked_branch(repo_dir, branch, runner)
-    token = installation_token(agent, opener, runner)
+    token = installation_token(agent, opener, runner, permissions=_ASK_BRANCH_READ)
 
     def call(method: str, path: str) -> Any:
         return github_call(method, f"/repos/{REPO}{path}", bearer=token, explain=True, opener=opener)
@@ -1121,8 +1267,9 @@ def push(
     something to send and the plan was compared, and only local reads come
     between it and the first object. If it raises, nothing is sent.
     """
+    allow(agent)
     local_ref = _checked_branch(repo_dir, branch, runner)
-    token = installation_token(agent, opener, runner)
+    token = installation_token(agent, opener, runner, permissions=_ASK_BRANCH)
 
     def call(method: str, path: str, body: Any = None) -> Any:
         return github_call(method, f"/repos/{REPO}{path}", bearer=token, body=body, explain=True, opener=opener)
