@@ -25,6 +25,10 @@ checked and nothing is sent.
 A finding names the rule, the place and the line. It never repeats the text
 that was found.
 
+Who the two bots are is read from GitHub: the login and the account id of
+each, from a file in the commit main stands on. An approval and a merge are
+judged only by the tool that commit holds.
+
 Sending goes through tools/github-app/asf_github_app.py in the same process.
 Only the Python standard library, git and the gh command are used.
 """
@@ -32,6 +36,7 @@ Only the Python standard library, git and the gh command are used.
 from __future__ import annotations
 
 import argparse
+import base64
 import dataclasses
 import datetime
 import hashlib
@@ -596,6 +601,121 @@ class Record:
             raise PublishError("the record could not be written; sending stopped") from None
 
 
+# --- The bots ------------------------------------------------------------------
+
+# Who the two bots are on GitHub. The file is read from the commit main stands on and never from the
+# checkout: a pull request must not get to say whose approval of it counts.
+BOTS_PATH = "config/bots.json"
+BOTS_VERSION = 1
+# A definition of a format, by its path in the repository. The checker reads every one of them.
+_DEFINITION = re.compile(r"formats/v[1-9][0-9]*/[^/]+\.json")
+
+
+def _no_repeats(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object, refusing one that names a key twice instead of keeping the last."""
+    made: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in made:
+            raise ValueError("a key appears more than once")
+        made[key] = value
+    return made
+
+
+class Bots:
+    """The login and the account id of each bot, as the commit main stands on names them.
+
+    An account on GitHub is a bot only when both are that bot's. One that
+    carries the login of a bot with another id, or the id with another
+    login, is told to be neither the bot nor somebody else: the run stops.
+    """
+
+    def __init__(self, commit: str, named: dict[str, tuple[str, int]]) -> None:
+        self.commit = commit
+        self._named = dict(named)
+
+    @classmethod
+    def read(cls, commit: str, text: str) -> "Bots":
+        """Read the file. It names each bot whose approval counts, and no two of them by one login or one id."""
+        odd = "the file that names the bots has an unexpected form; nothing was sent"
+        try:
+            data = json.loads(text, object_pairs_hook=_no_repeats)
+        except ValueError:
+            raise PublishError(odd) from None
+        bots = data.get("bots") if isinstance(data, dict) else None
+        fine = isinstance(data, dict) and set(data) == {"version", "bots"}
+        fine = fine and type(data["version"]) is int and data["version"] == BOTS_VERSION
+        fine = fine and isinstance(bots, dict) and set(bots) == set(MERGE_APPROVERS)
+        fine = fine and all(
+            isinstance(one, dict) and set(one) == {"login", "id"} and _login(one["login"]) is not None and _is_id(one["id"])
+            for one in bots.values()
+        )
+        if not fine:
+            raise PublishError(odd)
+        named = {agent: (one["login"], one["id"]) for agent, one in bots.items()}
+        # GitHub tells no two logins apart by their case.
+        logins, ids = {login.lower() for login, _ in named.values()}, {number for _, number in named.values()}
+        if len(logins) != len(named) or len(ids) != len(named):
+            raise PublishError("the file that names the bots gives two of them one login or one account id; nothing was sent")
+        return cls(commit, named)
+
+    def login(self, agent: str) -> str:
+        """The login of one bot. A bot the file does not name has none."""
+        if agent not in self._named:
+            raise PublishError("the file that names the bots does not name this one; nothing was sent")
+        return self._named[agent][0]
+
+    def account(self, who: Any) -> Optional[str]:
+        """The login of the account a row from GitHub names, or None when the row names none.
+
+        An account is named by its login and its id together: a row that
+        lacks either names none. A login that is a bot's stands for that
+        bot from here on, because the id was the bot's as well.
+        """
+        login = _login(who.get("login")) if isinstance(who, dict) else None
+        number = who.get("id") if isinstance(who, dict) else None
+        if login is None or not _is_id(number):
+            return None
+        for name, known in self._named.values():
+            if (login == name) != (number == known):
+                raise PublishError("an account on GitHub carries the login of a bot or its account id, but not both, so who it is cannot be told")
+        return login
+
+
+def _file_text(answer: Any) -> str:
+    """The text of a file as GitHub hands it out. A folder, a link and a file too large to come whole are none."""
+    packed = answer.get("content") if isinstance(answer, dict) else None
+    if not isinstance(packed, str) or answer.get("type") != "file" or answer.get("encoding") != "base64":
+        raise PublishError("GitHub's answer about a file of main has an unexpected form; nothing was sent")
+    try:
+        # GitHub breaks the encoded text into lines.
+        return base64.b64decode("".join(packed.split()), validate=True).decode("utf-8")
+    except ValueError:
+        raise PublishError("GitHub's answer about a file of main has an unexpected form; nothing was sent") from None
+
+
+def _blob_name(data: bytes) -> str:
+    """The name git gives a file of this content."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _running() -> dict[str, str]:
+    """The files a judgement is made with, by their path in the repository, each under the name git gives its content.
+
+    They are this tool, the two tools it loads and every definition of a
+    format the checker reads.
+    """
+    try:
+        tools = [Path(one).resolve() for one in (__file__, app.__file__, fmt.__file__)]
+        named = {path.relative_to(REPO_ROOT).as_posix(): path for path in tools}
+        for path in Path(fmt.DEFAULT_ROOT).glob("*/*.json"):
+            name = path.relative_to(REPO_ROOT).as_posix()
+            if _DEFINITION.fullmatch(name):
+                named[name] = path
+        return {name: _blob_name(path.read_bytes()) for name, path in named.items()}
+    except (OSError, TypeError, ValueError):
+        raise PublishError("the files of the tool that is running could not be read; nothing was sent") from None
+
+
 # --- Checking and sending ----------------------------------------------------
 
 
@@ -616,6 +736,7 @@ class Publisher:
         self.checked = 0
         self._passed: set[str] = set()
         self._commits: dict[str, Optional[str]] = {}
+        self._bots: Optional[Bots] = None
 
     # Checking
 
@@ -683,8 +804,10 @@ class Publisher:
     def pull(self, agent: str, pr: int) -> dict[str, Any]:
         """The head, the author and the body of a pull request, as GitHub has them now.
 
-        Whether it is open, which branch it goes into and which branch of
-        this repository it comes from are told as well. An answer that does
+        The author comes as a login and the id of that account; an answer
+        that gives no id leaves it untold. Whether the pull request is
+        open, which branch it goes into and which branch of this
+        repository it comes from are told as well. An answer that does
         not say so leaves it not open and without a branch, which is how a
         merge reads it. How many commits and review comments it has is kept
         too, so that a list of them can be told from a part of one; an
@@ -697,6 +820,7 @@ class Publisher:
         into = base.get("ref") if isinstance(base, dict) else None
         sha = head.get("sha") if isinstance(head, dict) else None
         login = _login(user.get("login")) if isinstance(user, dict) else None
+        number = user.get("id") if isinstance(user, dict) else None
         body = got.get("body") if isinstance(got, dict) else 0
         fine = isinstance(sha, str) and _FULL_SHA.match(sha) and login is not None
         if not fine or not (body is None or isinstance(body, str)):
@@ -707,7 +831,7 @@ class Publisher:
         here = isinstance(home, dict) and home.get("full_name") == app.REPO and isinstance(ref, str) and bool(ref)
         told = {"open": is_open, "base": into if isinstance(into, str) else None, "branch": ref if here else None}
         counts = {name: got[name] if _is_count(got.get(name)) else None for name in ("commits", "review_comments")}
-        return {"head": sha, "author": login, "body": body or "", **told, **counts}
+        return {"head": sha, "author": login, "author_id": number if _is_id(number) else None, "body": body or "", **told, **counts}
 
     def link_commits(self, agent: str, text: str) -> str:
         """Turn commit hashes in backticks into links. Other values stay as they are.
@@ -742,6 +866,62 @@ class Publisher:
                 raise PublishError("a commit lookup failed; nothing was sent")
             self._commits[sha] = full
         return self._commits[sha]
+
+    # Reading main
+
+    def main_commit(self, agent: str) -> str:
+        """The commit main stands on, as GitHub has it now."""
+        found = self.get(agent, f"/git/ref/heads/{MERGE_BASE}")
+        target = found.get("object") if isinstance(found, dict) else None
+        sha = target.get("sha") if isinstance(target, dict) else None
+        fine = isinstance(sha, str) and _FULL_SHA.match(sha) and target.get("type") == "commit"
+        if not fine or found.get("ref") != f"refs/heads/{MERGE_BASE}":
+            raise PublishError(f"GitHub's answer about {MERGE_BASE} has an unexpected form; nothing was sent")
+        return sha
+
+    def bots(self, agent: str) -> Bots:
+        """Who the bots are, read once a run from the commit main stands on. The checkout is not asked.
+
+        Without the file nobody is told apart, so the run stops.
+        """
+        if self._bots is None:
+            commit = self.main_commit(agent)
+            path = self.may_read(f"/repos/{app.REPO}/contents/{BOTS_PATH}?ref={commit}")
+            try:
+                answer = json.loads(app.api(agent, "GET", path, opener=self.opener, runner=self.runner))
+            except app.ApiError as err:
+                if err.status == 404:
+                    raise PublishError(f"the file that names the bots is not in the commit {MERGE_BASE} stands on; nothing was sent") from None
+                raise PublishError(str(err)) from None
+            except app.AppError as err:
+                raise PublishError(str(err)) from None
+            self._bots = Bots.read(commit, _file_text(answer))
+        return self._bots
+
+    def own(self, agent: str) -> str:
+        """The login this run writes under: the one main names for the bot, which the app registered here carries too.
+
+        Were they two, the run would judge as one account and write as another.
+        """
+        login = self.bots(agent).login(agent)
+        if f"{app.load_metadata(agent)['slug']}[bot]" != login:
+            raise PublishError(f"the app registered here is not the account {MERGE_BASE} names for this bot; nothing was sent")
+        return login
+
+    def files_of(self, agent: str, commit: str) -> dict[str, str]:
+        """Every file of a commit, by its path, under the name git gives its content. A list that is not whole is none."""
+        got = self.get(agent, f"/git/commits/{commit}")
+        tree = got.get("tree") if isinstance(got, dict) else None
+        sha = tree.get("sha") if isinstance(tree, dict) else None
+        if not isinstance(sha, str) or not _FULL_SHA.match(sha) or got.get("sha") != commit:
+            raise PublishError("GitHub's answer about a commit has an unexpected form; nothing was sent")
+        listed = self.get(agent, f"/git/trees/{sha}?recursive=1")
+        rows = listed.get("tree") if isinstance(listed, dict) else None
+        fine = isinstance(rows, list) and listed.get("sha") == sha and listed.get("truncated") is False
+        fine = fine and all(isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("path", "type", "sha")) for row in rows)
+        if not fine:
+            raise PublishError("the list of the files of a commit is not whole or has an unexpected form; nothing was sent")
+        return {row["path"]: row["sha"] for row in rows if row["type"] == "blob"}
 
     # Sending
 
@@ -848,15 +1028,16 @@ class Publisher:
         if listing is None or record.baseline is None or request.kind not in record.baseline:
             return None
         try:
-            login = f"{app.load_metadata(request.agent)['slug']}[bot]"
+            login = self.own(request.agent)
         except (app.AppError, KeyError):
             raise PublishError("the app's own name could not be read") from None
+        bots = self.bots(request.agent)
         found = []
         for row in self._posts(request.agent, listing):
-            author = row.get("user", {}).get("login") if isinstance(row.get("user"), dict) else None
             if not record.is_new(request, row["id"]):
                 continue
-            if author != login or row.get("body") != request.body:
+            # The author is this bot only by its login and its account id together.
+            if bots.account(row.get("user")) != login or row.get("body") != request.body:
                 continue
             if request.kind == "reply" and row.get("in_reply_to_id") != request.parent:
                 continue
@@ -966,18 +1147,42 @@ class Gate:
     nothing else. A fact that cannot be told is left out, so the checker
     reports it as missing. A lookup that fails stops the run: an empty
     list or a "nothing is open" never stands in for an answer.
+
+    Every account GitHub names is held against the bots as main names
+    them, by its login and its account id together. From then on a login
+    that is a bot's stands for that bot.
     """
 
     def __init__(self, pub: Publisher, agent: str, pr: int) -> None:
         self.pub, self.agent, self.pr = pub, agent, pr
         self.formats = _formats()
-        self.actor = f"{app.load_metadata(agent)['slug']}[bot]"
-        self.pull = pub.pull(agent, pr)
+        self.bots = pub.bots(agent)
+        self.actor = pub.own(agent)
+        self.pull = self.read_pull()
         self._issues: Optional[list[int]] = None
         self._commits: Optional[list[dict[str, Any]]] = None
         self._hunks: Optional[dict[str, list[list[tuple[int, str]]]]] = None
         # The verdicts and the threads a merge was judged by, kept to be read against once more.
         self._judged: Optional[tuple[dict[str, dict[str, Any]], dict[int, list[dict[str, Any]]]]] = None
+
+    def read_pull(self) -> dict[str, Any]:
+        """The pull request as it is now, opened by an account that is told apart from the bots."""
+        pull = self.pub.pull(self.agent, self.pr)
+        if self.bots.account({"login": pull["author"], "id": pull["author_id"]}) is None:
+            raise PublishError("GitHub's answer about the pull request has an unexpected form")
+        return pull
+
+    def same_tool(self) -> None:
+        """An approval and a merge are judged by the tool main holds, in the commit the bots were read from.
+
+        A tool that differs from it in one file is another tool: a pull
+        request could bring its own and be judged by that. The files are
+        this tool, the two it loads and the definitions of the formats.
+        """
+        here = _running()
+        there = self.pub.files_of(self.agent, self.bots.commit)
+        if here != {name: sha for name, sha in there.items() if name in here or _DEFINITION.fullmatch(name)}:
+            raise PublishError(f"the tool that is running is not the one in the commit {MERGE_BASE} stands on, so it does not judge; nothing was sent")
 
     def unchanged(self, start: dict[str, Any]) -> bool:
         """The body is the one the review started with, whatever was checked off since.
@@ -1032,8 +1237,7 @@ class Gate:
         found, whole = {self.pull["author"]}, True
         for row in self._commit_rows():
             for role in ("author", "committer"):
-                who = row.get(role)
-                login = _login(who.get("login")) if isinstance(who, dict) else None
+                login = self.bots.account(row.get(role))
                 if login is None:
                     whole = False
                 else:
@@ -1058,8 +1262,7 @@ class Gate:
         found: set[str] = set()
         named = True
         for row in rows:
-            actor = row.get("actor")
-            login = _login(actor.get("login")) if isinstance(actor, dict) else None
+            login = self.bots.account(row.get("actor"))
             if login is None:
                 named = False
             else:
@@ -1068,11 +1271,8 @@ class Gate:
         return found, whole
 
     def approvers(self) -> set[str]:
-        """The logins whose approvals can count toward a merge."""
-        try:
-            return {f"{app.load_metadata(agent)['slug']}[bot]" for agent in MERGE_APPROVERS}
-        except (app.AppError, KeyError):
-            raise PublishError("the name of an agent's app could not be read; nothing was sent") from None
+        """The logins whose approvals can count toward a merge, as main names them. No app needs to be registered here for that."""
+        return {self.bots.login(agent) for agent in MERGE_APPROVERS}
 
     def may_judge(self, event: str) -> None:
         """An app gives no verdict on a pull request it opened and approves none it had a hand in.
@@ -1080,7 +1280,8 @@ class Gate:
         GitHub refuses the first only when the verdict arrives, after the
         replies have left. Whether it refuses the second was not tried on
         this repository, and nothing here rests on it. Both are told here,
-        before anything is sent.
+        before anything is sent. An approval is judged only by the tool
+        main holds.
         """
         if event == "COMMENT":
             return
@@ -1088,6 +1289,7 @@ class Gate:
             raise PublishError("an app gives no verdict on a pull request it opened; nothing was sent")
         if event != "APPROVE":
             return
+        self.same_tool()
         self.whole_commits()
         (makers, made), (pushers, pushed) = self.makers(), self.pushers()
         if self.actor in makers | pushers:
@@ -1104,8 +1306,8 @@ class Gate:
         """
         rows: dict[str, list[dict[str, Any]]] = {}
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/reviews"):
-            user, commit, body = row.get("user"), row.get("commit_id"), row.get("body")
-            login = _login(user.get("login")) if isinstance(user, dict) else None
+            commit, body = row.get("commit_id"), row.get("body")
+            login = self.bots.account(row.get("user"))
             fine = _is_id(row.get("id")) and login is not None and isinstance(row.get("state"), str)
             if not fine or not (commit is None or isinstance(commit, str)) or not (body is None or isinstance(body, str)):
                 raise PublishError(_ODD_LIST)
@@ -1148,11 +1350,11 @@ class Gate:
         """
         comments = []
         for row in self.pub.pages(self.agent, f"/pulls/{self.pr}/comments"):
-            user, parent, review = row.get("user"), row.get("in_reply_to_id"), row.get("pull_request_review_id")
+            parent, review = row.get("in_reply_to_id"), row.get("pull_request_review_id")
             fine = _is_id(row.get("id")) and (parent is None or _is_id(parent)) and isinstance(row.get("body"), str)
             fine = fine and (review is None or _is_id(review))
             # Who answers whom is read from these names: one that names no account would pass for the same as another.
-            login = _login(user.get("login")) if isinstance(user, dict) else None
+            login = self.bots.account(row.get("user"))
             if not fine or login is None:
                 raise PublishError(_ODD_LIST)
             # A row that leaves the review out does not say that the comment came with none: only a null says so.
@@ -1421,8 +1623,11 @@ class Gate:
         """Every reason a merge must wait, read from GitHub in this run. An empty list lets it go.
 
         A lookup that fails stops the run instead: what cannot be read is
-        never taken for "nothing stands in the way".
+        never taken for "nothing stands in the way". So does a tool that
+        is not the one main holds, and an account that carries the login
+        of a bot or its account id, but not both.
         """
+        self.same_tool()
         why: list[str] = []
         if not self.pull["open"]:
             why.append("the pull request is not open")
@@ -1483,7 +1688,7 @@ class Gate:
 
     def before_verdict(self, spec: dict[str, Any], comments: Sequence[dict[str, Any]], start: Optional[dict[str, Any]]) -> None:
         """Read the pull request and its threads once more. The verdict leaves only for what was judged."""
-        self.pull = self.pub.pull(self.agent, self.pr)
+        self.pull = self.read_pull()
         if self.pull["head"] != spec["commit_id"]:
             raise PublishError("the pull request moved to another commit after the replies; the verdict was not sent")
         if start is not None and not self.unchanged(start):
@@ -1848,8 +2053,10 @@ def merge(pub: Publisher, agent: str, pr: int, message: str, sha: str, start_pat
     """Squash-merge a pull request at the commit that was approved.
 
     The message is checked like any text that leaves. Then everything the
-    merge rests on is read from GitHub in this run: that the pull request
-    is open and goes into the default branch, that its head is the commit
+    merge rests on is read from GitHub in this run: who the bots are, from
+    the commit the default branch stands on, and that the tool that runs
+    is the one of that commit; that the pull request is open and goes into
+    the default branch, that its head is the commit
     named, that a designated approver approved that commit without opening
     the pull request, making a commit of it or pushing to its branch, that
     no reviewer's last verdict stands against it, that every

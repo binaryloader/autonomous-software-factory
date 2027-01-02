@@ -11,6 +11,7 @@ Run from this folder: python3 -B -m unittest test_asf_publish
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import dataclasses
 import hashlib
@@ -25,6 +26,7 @@ import sys
 import unittest
 import urllib.error
 import urllib.parse
+import zlib
 from pathlib import Path
 from typing import Callable, Any, Iterable, Optional
 from unittest import mock
@@ -69,6 +71,27 @@ NEWER = "c" * 40
 MERGED = "e" * 40
 # GitHub's own committer: a commit an app makes through the API is signed by it.
 WEB_FLOW = "web-flow"
+# The commit main stands on in the stand-in GitHub, the tree of that commit, and a commit main can move to.
+MAIN = "f" * 40
+MAIN_TREE = "9" * 40
+MAIN_LATER = "1" * 40
+# What the tool is expected to ask for and to be made of. Written here on its own, not read from the code under test.
+BOTS_FILE = "config/bots.json"
+TOOL_FILES = ("tools/publish/asf_publish.py", "tools/github-app/asf_github_app.py", "tools/formats/asf_formats.py")
+# The account ids of the two bots on the stand-in GitHub. They are not the ids of the apps, and not the ids
+# the checkout's own file holds: what the tool judges by has to come from GitHub.
+CLAUDE_UID = 700001
+CODEX_UID = 700002
+ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def running_files() -> dict[str, str]:
+    """The files a judgement is made with, as they are in this checkout, each under the name git itself gives its content."""
+    names = list(TOOL_FILES) + sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "formats").glob("v*/*.json"))
+    return dict(zip(names, git(ROOT, "hash-object", "--no-filters", "--", *names).split("\n")))
+
+
+RUNNING = running_files()
 
 
 def commit_link(sha: str) -> str:
@@ -193,6 +216,17 @@ class Hub(support.FakeGitHub):
         self.with_app()
         self.asking = ""
         self.apps = {4242: (support.TOKEN, LOGIN), CODEX_ID: (CODEX_TOKEN, CODEX_LOGIN)}
+        # The id of an account by its login. An account that is not here gets an id of its own from its login.
+        self.ids: dict[str, Any] = {LOGIN: CLAUDE_UID, CODEX_LOGIN: CODEX_UID}
+        # What main is on GitHub: the commit it stands on, whom that commit names as the bots, and the files it holds.
+        # Only that commit has them. The files are those of this checkout until a test says otherwise, and a test
+        # can add to each answer or have a lookup fail.
+        self.main: Any = {"ref": "refs/heads/main", "object": {"sha": MAIN, "type": "commit"}}
+        self.named: Any = {"version": 1, "bots": {"claude": {"login": LOGIN, "id": CLAUDE_UID}, "codex": {"login": CODEX_LOGIN, "id": CODEX_UID}}}
+        self.named_told: dict[str, Any] = {}
+        self.held_files = dict(RUNNING)
+        self.files_told: dict[str, Any] = {}
+        self.commit_told: dict[str, Any] = {}
         self.routes.insert(0, ("POST", r"/app/installations/77/access_tokens", self._grant))
         base = re.escape(f"/repos/{app.REPO}")
         page = r"\?per_page=100&page=(\d+)"
@@ -242,6 +276,10 @@ class Hub(support.FakeGitHub):
         self.blank_lists = 0
         self.move_head_at = 0
         self.then: dict[int, Callable[[], None]] = {}
+        self.on("GET", base + r"/git/ref/heads/main", lambda m, b: (502, {"message": "Bad Gateway"}) if self.failing == "main" else (200, self.main))
+        self.on("GET", base + r"/git/commits/([0-9a-f]{40})", self._main_commit)
+        self.on("GET", base + r"/git/trees/([0-9a-f]{40})\?recursive=1", self._main_files)
+        self.on("GET", base + r"/contents/(.+)\?ref=([0-9a-f]{40})", self._main_file)
         self.on("GET", base + r"/commits/([0-9a-f]+)", self._commit)
         self.on("GET", base + r"/pulls/(\d+)", self._pull)
         self.on("GET", base + r"/issues/(\d+)", self._issue)
@@ -310,6 +348,44 @@ class Hub(support.FakeGitHub):
     def _author(self) -> str:
         return next(login for token, login in self.apps.values() if token == self.asking)
 
+    def user(self, login: Optional[str]) -> Optional[dict[str, Any]]:
+        """An account as GitHub names it: by its login and its id."""
+        if not login:
+            return None
+        return {"login": login, "id": self.ids[login] if login in self.ids else 800000 + zlib.crc32(login.encode("utf-8")) % 100000}
+
+    def stands_on(self) -> Any:
+        """The commit main stands on, when the answer about main names one."""
+        target = self.main.get("object") if isinstance(self.main, dict) else None
+        return target.get("sha") if isinstance(target, dict) else None
+
+    def _main_commit(self, match: Any, body: Any) -> tuple[int, Any]:
+        if match.group(1) != self.stands_on():
+            return 404, {"message": "Not Found"}
+        if self.failing == "main commit":
+            return 502, {"message": "Bad Gateway"}
+        return 200, {"sha": match.group(1), "tree": {"sha": MAIN_TREE}, **self.commit_told}
+
+    def _main_files(self, match: Any, body: Any) -> tuple[int, Any]:
+        """Every file of the commit main stands on, with the folders in between, as the tree of a commit is listed."""
+        if match.group(1) != MAIN_TREE:
+            return 404, {"message": "Not Found"}
+        if self.failing == "main files":
+            return 502, {"message": "Bad Gateway"}
+        rows = [{"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in sorted(self.held_files.items())]
+        rows += [{"path": folder, "mode": "040000", "type": "tree", "sha": "7" * 40} for folder in ("formats", "tools")]
+        return 200, {"sha": MAIN_TREE, "tree": rows, "truncated": False, **self.files_told}
+
+    def _main_file(self, match: Any, body: Any) -> tuple[int, Any]:
+        """The file that names the bots, as GitHub hands a file out: encoded, and broken into lines. No other file is there."""
+        if self.failing == "bots":
+            return 502, {"message": "Bad Gateway"}
+        if match.group(1) != BOTS_FILE or match.group(2) != self.stands_on() or self.named is None:
+            return 404, {"message": "Not Found"}
+        text = self.named if isinstance(self.named, str) else json.dumps(self.named)
+        packed = base64.encodebytes(text.encode("utf-8")).decode("ascii")
+        return 200, {"type": "file", "encoding": "base64", "path": BOTS_FILE, "content": packed, **self.named_told}
+
     def when(self) -> str:
         """The time of the next review: each one a second after the one before."""
         self.clock += 1
@@ -318,7 +394,7 @@ class Hub(support.FakeGitHub):
     def _pull(self, match: Any, body: Any) -> tuple[int, Any]:
         number = int(match.group(1))
         head = {"sha": self.head, "ref": self.branch, "repo": {"full_name": self.head_repo}}
-        row = {"number": number, "head": head, "user": {"login": self.author}, "body": self.pull_body}
+        row = {"number": number, "head": head, "user": self.user(self.author), "body": self.pull_body}
         row.update(state=self.state, merged=self.merged, base={"ref": self.base})
         row.update(commits=len(self.pull_commits), review_comments=len([one for one in self.threaded() if one["on"] == number]))
         row.update(self.told)
@@ -326,8 +402,7 @@ class Hub(support.FakeGitHub):
 
     def _commit_row(self, sha: str) -> dict[str, Any]:
         author, committer = self.makers.get(sha, (self.author, WEB_FLOW))
-        named = lambda login: {"login": login} if login else None
-        return {"sha": sha, "author": named(author), "committer": named(committer)}
+        return {"sha": sha, "author": self.user(author), "committer": self.user(committer)}
 
     def activity(self) -> list[dict[str, Any]]:
         """GitHub's record of the branch, newest first: its creation at the first commit, then one push a commit."""
@@ -335,8 +410,7 @@ class Hub(support.FakeGitHub):
         steps += [("push", before, after) for before, after in zip(self.pull_commits, self.pull_commits[1:])]
         rows = []
         for number, (kind, before, after) in enumerate(steps, 1):
-            login = self.pushed_by.get(after, self.author)
-            actor = {"login": login} if login else None
+            actor = self.user(self.pushed_by.get(after, self.author))
             rows.append({"id": number, "ref": f"refs/heads/{self.branch}", "activity_type": kind, "actor": actor, "before": before, "after": after})
         return rows[::-1]
 
@@ -405,7 +479,7 @@ class Hub(support.FakeGitHub):
         return sorted(self.roots + self.review_comments, key=lambda row: int(row.get("id", 0)))
 
     def seed_root(self, pr: int, number: int, body: str, login: str = CODEX_LOGIN) -> dict[str, Any]:
-        made = {"on": pr, "id": number, "body": body, "user": {"login": login}, "html_url": f"https://github.com/{app.REPO}/x/{number}"}
+        made = {"on": pr, "id": number, "body": body, "user": self.user(login), "html_url": f"https://github.com/{app.REPO}/x/{number}"}
         # GitHub names the review a comment came with in every row. This one came with none that a test hands in.
         made["pull_request_review_id"] = None
         self.roots.append(made)
@@ -430,7 +504,7 @@ class Hub(support.FakeGitHub):
     def _row(self, row: dict[str, Any], login: Optional[str] = None) -> dict[str, Any]:
         self.next_id += 1
         author = login or self._author()
-        return {**row, "id": self.next_id, "user": {"login": author}, "html_url": f"https://github.com/{app.REPO}/x/{self.next_id}"}
+        return {**row, "id": self.next_id, "user": self.user(author), "html_url": f"https://github.com/{app.REPO}/x/{self.next_id}"}
 
     def _write(self, store: list[dict[str, Any]], row: dict[str, Any]) -> tuple[int, Any]:
         """One write, and after it whatever `then` holds for its number: what happens on GitHub in the meantime."""
@@ -648,6 +722,42 @@ class RulesTest(PublishCase):
                 pub.Rules.load(self.rules_file, gh)
 
 
+class BotsTest(unittest.TestCase):
+    """The file that names the bots, and how an account is held against it."""
+
+    def test_the_file_of_this_repository_names_the_two_bots_apart(self) -> None:
+        text = (ROOT / BOTS_FILE).read_text(encoding="utf-8")
+        bots = pub.Bots.read(MAIN, text)
+        self.assertEqual((bots.commit, bots.login("claude"), bots.login("codex")), (MAIN, LOGIN, CODEX_LOGIN))
+        named = json.loads(text)["bots"]
+        self.assertEqual(sorted(named), sorted(pub.MERGE_APPROVERS))
+        for agent, one in named.items():
+            self.assertEqual(bots.account(one), bots.login(agent))
+        # The stand-in GitHub of these tests names the bots by other ids, so a run that read this file would show.
+        self.assertFalse({one["id"] for one in named.values()} & {CLAUDE_UID, CODEX_UID})
+
+    def test_an_account_is_a_bot_only_by_its_login_and_its_id_together(self) -> None:
+        bots = pub.Bots.read(MAIN, json.dumps({"version": 1, "bots": {"claude": {"login": LOGIN, "id": CLAUDE_UID}, "codex": {"login": CODEX_LOGIN, "id": CODEX_UID}}}))
+        self.assertEqual(bots.account({"login": LOGIN, "id": CLAUDE_UID, "type": "Bot"}), LOGIN)
+        self.assertEqual(bots.account({"login": CODEX_LOGIN, "id": CODEX_UID}), CODEX_LOGIN)
+        self.assertEqual(bots.account({"login": "someone-else", "id": 5}), "someone-else")
+        for half in (
+            {"login": LOGIN, "id": 5},
+            {"login": LOGIN, "id": CODEX_UID},
+            {"login": CODEX_LOGIN, "id": CLAUDE_UID},
+            {"login": "someone-else", "id": CLAUDE_UID},
+            {"login": LOGIN.upper(), "id": CLAUDE_UID},
+        ):
+            with self.assertRaises(pub.PublishError) as stop:
+                bots.account(half)
+            self.assertIn("carries the login of a bot or its account id, but not both", str(stop.exception))
+        # An account that lacks either names nobody. It is not taken for a bot, and not for somebody else.
+        for nobody in (None, "x", {}, {"login": LOGIN}, {"id": CLAUDE_UID}, {"login": LOGIN, "id": None}, {"login": LOGIN, "id": str(CLAUDE_UID)}, {"login": LOGIN, "id": True}, {"login": " ", "id": CLAUDE_UID}):
+            self.assertIsNone(bots.account(nobody), nobody)
+        with self.assertRaises(pub.PublishError):
+            bots.login("coordinator")
+
+
 class RequestTest(unittest.TestCase):
     def test_every_string_of_a_request_has_its_own_place(self) -> None:
         body = {
@@ -848,6 +958,59 @@ class ResumeTest(PublishCase):
         kept = self.record.read_text(encoding="utf-8")
         for body in self.bodies():
             self.assertNotIn(body, kept)
+
+    def test_a_post_is_the_apps_own_only_by_its_login_and_its_account_id_together(self) -> None:
+        half = "carries the login of a bot or its account id, but not both"
+        for number, user in enumerate(({"login": LOGIN, "id": 999999}, {"login": "someone-else[bot]", "id": CLAUDE_UID})):
+            with self.subTest(user=user):
+                self.hub = Hub()
+                self.record = self.tmp / f"half-{number}.posted.json"
+                self.hub.trouble[2] = "lost"
+                with self.assertRaises(pub.PublishError):
+                    self.replies()
+                # The reply is there under the login of this app with another id, or under its id with another login.
+                own = self.hub.review_comments[1]["user"]
+                self.assertEqual(own, {"login": LOGIN, "id": CLAUDE_UID})
+                self.hub.review_comments[1]["user"] = user
+                with self.assertRaises(pub.PublishError) as stop:
+                    self.replies()
+                self.assertNotIsInstance(stop.exception, pub.Unknown)
+                self.assertIn(half, str(stop.exception))
+                self.assertEqual(self.bodies(), ["첫 답", "둘째 답"])
+                # An author without an id is not told to be this app: the reply is not taken for its own, and is not sent again.
+                self.hub.review_comments[1]["user"] = {"login": LOGIN}
+                with self.assertRaises(pub.Unknown) as caught:
+                    self.replies()
+                self.assertIn("0 matching posts", str(caught.exception))
+                self.assertEqual(self.bodies(), ["첫 답", "둘째 답"])
+                self.hub.review_comments[1]["user"] = own
+                report = self.replies()
+                self.assertEqual([one["result"] for one in report["sent"]], ["already sent", "found on GitHub", "sent"])
+        # A comment on an issue has no pull request to read: who the bots are is asked only when a post has to be found.
+        self.hub = Hub()
+        self.record = self.tmp / "comment.posted.json"
+        self.hub.trouble[1] = "lost"
+        with self.assertRaises(pub.PublishError):
+            pub.post_comment(self.publisher(), "claude", 12, "글", self.record)
+        self.assertEqual(self.hub.sent("GET", r".*/git/ref/heads/main"), [])
+        self.hub.issue_comments[0]["user"] = {"login": LOGIN, "id": 999999}
+        with self.assertRaises(pub.PublishError) as stop:
+            pub.post_comment(self.publisher(), "claude", 12, "글", self.record)
+        self.assertIn(half, str(stop.exception))
+        self.hub.issue_comments[0]["user"] = self.hub.user(LOGIN)
+        self.hub.named = None
+        with self.assertRaises(pub.PublishError) as stop:
+            pub.post_comment(self.publisher(), "claude", 12, "글", self.record)
+        self.assertIn("the file that names the bots is not in the commit main stands on", str(stop.exception))
+        self.hub = Hub()
+        self.hub.trouble[1] = "lost"
+        self.record = self.tmp / "comment-again.posted.json"
+        with self.assertRaises(pub.PublishError):
+            pub.post_comment(self.publisher(), "claude", 12, "글", self.record)
+        report = pub.post_comment(self.publisher(), "claude", 12, "글", self.record)
+        self.assertEqual([one["result"] for one in report["sent"]], ["found on GitHub"])
+        self.assertEqual(len(self.hub.issue_comments), 1)
+        self.assertEqual(len(self.hub.sent("GET", r".*/contents/" + re.escape(BOTS_FILE) + r"\?ref=" + MAIN)), 1)
 
     def test_a_reply_that_may_not_have_arrived_waits_until_it_is_named(self) -> None:
         for what in ("down", "server error"):
@@ -2032,7 +2195,7 @@ class GateTest(PublishCase):
         # A list that makes no sense is not read as "nothing is open".
         odd = (
             lambda: self.hub.seed_reply(7, 777, answered()),
-            lambda: self.hub.roots.append({"on": 7, "id": 600, "body": 5, "user": {"login": CODEX_LOGIN}}),
+            lambda: self.hub.roots.append({"on": 7, "id": 600, "body": 5, "user": self.hub.user(CODEX_LOGIN)}),
             lambda: self.hub.roots.append({"on": 7, "id": 601, "body": inline(), "user": None}),
             lambda: self.hub.files.append({"filename": "docs/d.md", "patch": 5}),
             lambda: self.hub.issue_numbers.append("12"),
@@ -2102,8 +2265,8 @@ class GateTest(PublishCase):
             found = self.caught(lambda: edit("PATCH", f"/pulls/comments/{number}", {"body": text}))
             self.assertTrue(found and {target for target, _ in found} == {"comment"}, (number, text))
         # The summary of a review.
-        self.hub.reviews.append({"on": 7, "id": 3001, "body": summary(), "state": "COMMENTED", "commit_id": HEAD, "user": {"login": CODEX_LOGIN}})
-        self.hub.reviews.append({"on": 7, "id": 3002, "body": "옛 자유 형식 요약", "state": "COMMENTED", "commit_id": HEAD, "user": {"login": CODEX_LOGIN}})
+        self.hub.reviews.append({"on": 7, "id": 3001, "body": summary(), "state": "COMMENTED", "commit_id": HEAD, "user": self.hub.user(CODEX_LOGIN)})
+        self.hub.reviews.append({"on": 7, "id": 3002, "body": "옛 자유 형식 요약", "state": "COMMENTED", "commit_id": HEAD, "user": self.hub.user(CODEX_LOGIN)})
         edit("PUT", "/pulls/7/reviews/3001", {"body": summary(later="없다.")})
         edit("PUT", "/pulls/7/reviews/3002", {"body": free})
         for text in (free, None):
@@ -2143,7 +2306,7 @@ class GateTest(PublishCase):
             refused(f"/pulls/comments/{first}", latest_text, "comment")
             refused(f"/pulls/comments/{latest}", first_text, "comment")
         for number, body in ((3001, summary_1()), (3002, summary())):
-            self.hub.reviews.append({"on": 7, "id": number, "body": body, "state": "COMMENTED", "commit_id": HEAD, "user": {"login": CODEX_LOGIN}})
+            self.hub.reviews.append({"on": 7, "id": number, "body": body, "state": "COMMENTED", "commit_id": HEAD, "user": self.hub.user(CODEX_LOGIN)})
         edit("/pulls/7/reviews/3001", summary_1(later="없다."))
         edit("/pulls/7/reviews/3002", summary(later="없다."))
         refused("/pulls/7/reviews/3001", summary(), "summary")
@@ -2931,7 +3094,7 @@ class MergeTest(PublishCase):
         # Lists whose rows lack what the checks read: the reviews, then the threads.
         self.hub.blank_lists = 1
         self.stopped(lambda: self.merge(start), "a list from GitHub has an unexpected form")
-        self.hub.roots.append({"on": 7, "id": 777, "user": {"login": CODEX_LOGIN}})
+        self.hub.roots.append({"on": 7, "id": 777, "user": self.hub.user(CODEX_LOGIN)})
         self.stopped(lambda: self.merge(start), "a list from GitHub has an unexpected form")
         self.hub.roots.pop()
         # Commits that do not end at the head, and a pull request that does not say what it is.
@@ -3144,9 +3307,9 @@ class MergeTest(PublishCase):
             self.stopped(lambda: self.merge(start), odd_list)
             self.stopped(lambda: self.merge(start, dry_run=True), odd_list)
             # Only the reply, then only the first comment.
-            self.hub.roots[0]["user"]["login"] = CODEX_LOGIN
+            self.hub.roots[0]["user"] = self.hub.user(CODEX_LOGIN)
             self.stopped(lambda: self.merge(start), odd_list)
-            self.hub.roots[0]["user"]["login"], self.hub.review_comments[-1]["user"]["login"] = blank, CODEX_LOGIN
+            self.hub.roots[0]["user"], self.hub.review_comments[-1]["user"] = self.hub.user(blank), self.hub.user(CODEX_LOGIN)
             self.stopped(lambda: self.merge(start), odd_list)
             self.hub.roots.clear()
             self.hub.review_comments.clear()
@@ -3333,6 +3496,450 @@ class MergeTest(PublishCase):
         self.hub.routes = [(method, pattern, rewritten if handler == real else handler) for method, pattern, handler in self.hub.routes]
         self.assertEqual(self.merge(start)["message"], "differs")
 
+    # The bots
+
+    HALF = "carries the login of a bot or its account id, but not both"
+    NONE = "no approval of this commit from a designated approver who had no hand in it"
+    OWN = "an app approved a pull request it opened, made a commit of or pushed to"
+
+    def only_claude(self) -> None:
+        """Leave this environment with the one app: the other is not registered here and may not be acted as."""
+        app.keychain_delete("codex", app.load_metadata("codex")["id"], self.keychain)
+        app.metadata_path("codex").unlink()
+        self.stop_following()
+        self.allow_bots("claude")
+
+    def asked_of_main(self) -> list[str]:
+        """What the runs asked GitHub about main and its files, in the order they asked."""
+        base = f"/repos/{app.REPO}"
+        return [one["path"][len(base) :] for one in self.hub.sent("GET", re.escape(base) + r"/(git|contents)/.*")]
+
+    def test_who_the_bots_are_is_read_from_the_commit_main_stands_on(self) -> None:
+        ref, tree = "/git/ref/heads/main", f"/git/trees/{MAIN_TREE}?recursive=1"
+        start = self.ready()
+        self.hub.requests.clear()
+        self.passes(start)
+        # Main is asked about before the pull request is read, once a run, and the file is the one of the commit it stands on.
+        self.assertEqual(self.asked_of_main(), [ref, f"/contents/{BOTS_FILE}?ref={MAIN}", f"/git/commits/{MAIN}", tree])
+        gets = [one["path"] for one in self.hub.requests if one["method"] == "GET" and not one["path"].endswith("/installation")]
+        self.assertTrue(gets[0].endswith(ref) and gets[1].endswith(f"/contents/{BOTS_FILE}?ref={MAIN}"), gets[:2])
+        # The file of this checkout names other accounts and is not asked: the approval that counted is of the one GitHub named.
+        checkout = json.loads((ROOT / BOTS_FILE).read_text(encoding="utf-8"))["bots"]
+        self.assertEqual(self.hub.reviews[-1]["user"], {"login": CODEX_LOGIN, "id": CODEX_UID})
+        self.assertNotIn(CODEX_UID, [one["id"] for one in checkout.values()])
+        # Nor is the app registered here: once main names another account, its approval counts for nothing and that account's does.
+        other = "another-reviewer[bot]"
+        self.hub.ids[other] = 700003
+        self.hub.named["bots"]["codex"] = self.hub.user(other)
+        self.held(start, self.NONE)
+        self.seeded("APPROVED", other, body=summary("승인"))
+        self.passes(start)
+        # When main moves, the file is asked for at the commit it moved to. No run keeps what another one read.
+        del self.hub.reviews[-1]
+        self.hub.named["bots"]["codex"] = self.hub.user(CODEX_LOGIN)
+        self.hub.main["object"]["sha"] = MAIN_LATER
+        self.hub.requests.clear()
+        self.passes(start)
+        self.assertEqual(self.asked_of_main(), [ref, f"/contents/{BOTS_FILE}?ref={MAIN_LATER}", f"/git/commits/{MAIN_LATER}", tree])
+        # An answer that does not name the commit main stands on tells nothing, and neither does a lookup that fails.
+        good = self.hub.main
+        for answer in (
+            {"ref": "refs/heads/main", "object": {"sha": MAIN, "type": "tag"}},
+            {"ref": "refs/heads/main", "object": {"sha": MAIN[:12], "type": "commit"}},
+            {"ref": "refs/heads/maintenance", "object": {"sha": MAIN, "type": "commit"}},
+            {"ref": "refs/heads/main"},
+            [good],
+        ):
+            self.hub.main = answer
+            for dry_run in (True, False):
+                self.stopped(lambda: self.merge(start, dry_run=dry_run), "GitHub's answer about main has an unexpected form")
+        self.hub.main = good
+        for failing in ("main", "bots"):
+            self.hub.failing = failing
+            with self.assertRaises(pub.PublishError) as stop:
+                self.merge(start)
+            self.assertNotIsInstance(stop.exception, pub.Held)
+            self.assertNotIn("is not in the commit", str(stop.exception))
+        self.hub.failing = ""
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        # A review reads main as well. It looks at the files of the tool only to approve.
+        self.hub = Hub()
+        start = self.started()
+        self.reviewed(start, "의견", "COMMENT")
+        self.assertEqual(self.asked_of_main(), [ref, f"/contents/{BOTS_FILE}?ref={MAIN}"])
+        self.hub.requests.clear()
+        self.reviewed(start)
+        self.assertEqual(self.asked_of_main(), [ref, f"/contents/{BOTS_FILE}?ref={MAIN}", f"/git/commits/{MAIN}", tree])
+
+    def test_a_tool_that_is_not_the_one_main_holds_judges_no_approval_and_no_merge(self) -> None:
+        other = "the tool that is running is not the one in the commit main stands on"
+        definition = next(name for name in sorted(RUNNING) if name.startswith("formats/"))
+        changes: list[dict[str, Optional[str]]] = [{name: "0" * 40} for name in TOOL_FILES]
+        changes += [
+            {definition: "0" * 40},
+            # A definition this checkout has and main lacks, and the other way round, in a version that is there and in one that is not.
+            {definition: None},
+            {"formats/v1/loosened.json": "0" * 40},
+            {"formats/v99/review.json": "0" * 40},
+            {TOOL_FILES[0]: None},
+        ]
+
+        def differing(change: dict[str, Optional[str]]) -> None:
+            held = {**RUNNING, **change}
+            self.hub.held_files = {name: sha for name, sha in held.items() if sha is not None}
+
+        start = self.started()
+        for change in changes:
+            with self.subTest(approval=change):
+                differing(change)
+                self.stopped(lambda: self.reviewed(start), other)
+                self.assertEqual(self.hub.reviews, [])
+        # The names git gives the files of this checkout are the ones the tool compares: with those on main, it judges.
+        differing({})
+        self.reviewed(start)
+        self.hub.pull_body = checked_off("R1", "R2")
+        self.passes(start)
+        for change in changes:
+            with self.subTest(merge=change):
+                differing(change)
+                for dry_run in (True, False):
+                    self.stopped(lambda: self.merge(start, dry_run=dry_run), other)
+        # What is no part of the tool may differ: a document, a test, a case of a format, the file that names the bots.
+        aside = ("README.md", "formats/README.md", "formats/v1/cases/review.json", "tools/publish/README.md", "tools/publish/test_asf_publish.py", BOTS_FILE)
+        differing({name: "0" * 40 for name in aside})
+        self.passes(start)
+        # A list of files that is not whole, or is not of that commit, tells nothing.
+        for told, saying in (
+            ({"files_told": {"truncated": True}}, "the list of the files of a commit is not whole"),
+            ({"files_told": {"truncated": None}}, "the list of the files of a commit is not whole"),
+            ({"files_told": {"sha": "0" * 40}}, "the list of the files of a commit is not whole"),
+            ({"files_told": {"tree": [{"path": TOOL_FILES[0], "type": "blob"}]}}, "the list of the files of a commit is not whole"),
+            ({"commit_told": {"sha": "0" * 40}}, "GitHub's answer about a commit has an unexpected form"),
+            ({"commit_told": {"tree": {"sha": MAIN_TREE[:7]}}}, "GitHub's answer about a commit has an unexpected form"),
+            ({"failing": "main commit"}, ""),
+            ({"failing": "main files"}, ""),
+        ):
+            for name, value in told.items():
+                setattr(self.hub, name, value)
+            for dry_run in (True, False):
+                self.stopped(lambda: self.merge(start, dry_run=dry_run), saying)
+            self.hub.files_told, self.hub.commit_told, self.hub.failing = {}, {}, ""
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        self.assertEqual(self.merge(start)["merged"], True)
+        # Only an approval and a merge are judged by the tool of main: what only comments or asks for changes leaves all the same.
+        self.hub = Hub()
+        start = self.started()
+        differing({TOOL_FILES[0]: "0" * 40})
+        self.reviewed(start, "의견", "COMMENT")
+        self.reviewed(start, "수정 후 승인", "REQUEST_CHANGES", rows=(("R1", "미충족"), ("R2", "충족")))
+        self.assertEqual([one["state"] for one in self.hub.reviews], ["COMMENTED", "CHANGES_REQUESTED"])
+
+    def test_a_checkout_whose_tool_was_changed_judges_no_approval_and_no_merge(self) -> None:
+        other = "the tool that is running is not the one in the commit main stands on"
+        definition = next(name for name in sorted(RUNNING) if name.startswith("formats/"))
+        start = self.started()
+        # The tool takes a copy of its files for its own, laid out as in the repository. Main holds what this checkout does.
+        root = self.tmp.resolve() / "checkout"
+        for name in RUNNING:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, root / name)
+        moved = [(module, "__file__", str(root / name)) for module, name in zip((pub, pub.app, pub.fmt), TOOL_FILES)]
+        moved += [(pub, "REPO_ROOT", root), (pub.fmt, "DEFAULT_ROOT", root / "formats")]
+        for module, name, value in moved:
+            patched = mock.patch.object(module, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+        def appended(name: str) -> Callable[[], None]:
+            kept = (root / name).read_bytes()
+            (root / name).write_bytes(kept + b"\n")
+            return lambda: (root / name).write_bytes(kept)
+
+        def added(name: str) -> Callable[[], None]:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("{}", encoding="utf-8")
+            return (root / name).unlink
+
+        def removed(name: str) -> Callable[[], None]:
+            kept = (root / name).read_bytes()
+            (root / name).unlink()
+            return lambda: (root / name).write_bytes(kept)
+
+        # One byte more in a tool or a definition, a definition of its own, and one it lacks.
+        changes = [(appended, name) for name in (*TOOL_FILES, definition)]
+        changes += [(added, "formats/v1/loosened.json"), (added, "formats/v99/review.json"), (removed, definition)]
+        for change, name in changes:
+            with self.subTest(approval=(change.__name__, name)):
+                undo = change(name)
+                self.stopped(lambda: self.reviewed(start), other)
+                self.assertEqual(self.hub.reviews, [])
+                undo()
+        self.reviewed(start)
+        self.hub.pull_body = checked_off("R1", "R2")
+        self.passes(start)
+        for change, name in changes:
+            with self.subTest(merge=(change.__name__, name)):
+                undo = change(name)
+                for dry_run in (True, False):
+                    self.stopped(lambda: self.merge(start, dry_run=dry_run), other)
+                undo()
+        # What the checker does not read is no part of the tool: a case of a format, a document next to the definitions.
+        added("formats/v1/cases/extra.json")
+        added("formats/notes.json")
+        self.passes(start)
+        # A tool that was loaded from outside the repository is not one of its files at all.
+        with mock.patch.object(pub.fmt, "__file__", str(self.tmp / "asf_formats.py")):
+            for dry_run in (True, False):
+                self.stopped(lambda: self.merge(start, dry_run=dry_run), "the files of the tool that is running could not be read")
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        self.assertEqual(self.merge(start)["merged"], True)
+
+    def test_without_the_file_or_with_two_bots_under_one_login_or_one_id_nothing_is_judged(self) -> None:
+        missing = "the file that names the bots is not in the commit main stands on"
+        twice = "the file that names the bots gives two of them one login or one account id"
+        odd = "the file that names the bots has an unexpected form"
+        unread = "GitHub's answer about a file of main has an unexpected form"
+        claude, codex = {"login": LOGIN, "id": CLAUDE_UID}, {"login": CODEX_LOGIN, "id": CODEX_UID}
+
+        def naming(first: Any = claude, second: Any = codex, **more: Any) -> dict[str, Any]:
+            return {"version": 1, "bots": {"claude": first, "codex": second}, **more}
+
+        once = json.dumps(naming())
+        files: list[tuple[Any, str]] = [
+            (None, missing),
+            (naming(second={**codex, "login": LOGIN}), twice),
+            (naming(second={**codex, "login": LOGIN.upper()}), twice),
+            (naming(second={**codex, "id": CLAUDE_UID}), twice),
+            (naming(second=claude), twice),
+            (naming(first=codex), twice),
+            # A file that does not name each bot by one login and one account id, and nothing else.
+            ({"version": 1, "bots": {"claude": claude}}, odd),
+            ({"version": 1, "bots": {"claude": claude, "codex": codex, "coordinator": {"login": "third[bot]", "id": 700003}}}, odd),
+            (naming(second={"login": CODEX_LOGIN}), odd),
+            (naming(second={"id": CODEX_UID}), odd),
+            (naming(second={**codex, "id": str(CODEX_UID)}), odd),
+            (naming(second={**codex, "id": 0}), odd),
+            (naming(second={**codex, "id": True}), odd),
+            (naming(second={**codex, "id": float(CODEX_UID)}), odd),
+            (naming(second={**codex, "login": "some one"}), odd),
+            (naming(second={**codex, "login": ""}), odd),
+            (naming(second={**codex, "app": 4343}), odd),
+            (naming(second=[CODEX_LOGIN, CODEX_UID]), odd),
+            ({"version": 2, "bots": {"claude": claude, "codex": codex}}, odd),
+            ({"version": True, "bots": {"claude": claude, "codex": codex}}, odd),
+            ({"bots": {"claude": claude, "codex": codex}}, odd),
+            (naming(approvers=["claude"]), odd),
+            ([naming()], odd),
+            # A key that comes twice: the second would replace the first unseen.
+            (once.replace('"codex":', '"codex": {"login": "someone-else[bot]", "id": 700003}, "codex":'), odd),
+            (once[:-1], odd),
+            ("", odd),
+        ]
+        start = self.ready()
+        self.passes(start)
+        again = self.started()
+        for file, saying in files:
+            with self.subTest(file=file):
+                self.hub.named = file
+                for dry_run in (True, False):
+                    self.stopped(lambda: self.merge(start, dry_run=dry_run), saying)
+                self.stopped(lambda: self.reviewed(again), saying)
+                self.stopped(lambda: self.reviewed(again, "의견", "COMMENT"), saying)
+        # A file that does not come whole as text is none either: a folder, a link, one too large to be handed out.
+        self.hub.named = naming()
+        for told in ({"type": "dir"}, {"type": "symlink"}, {"encoding": "none", "content": ""}, {"content": "!!"}, {"content": None}, {"content": base64.b64encode(b"\xff\xfe").decode("ascii")}):
+            with self.subTest(told=told):
+                self.hub.named_told = told
+                for dry_run in (True, False):
+                    self.stopped(lambda: self.merge(start, dry_run=dry_run), unread)
+                self.stopped(lambda: self.reviewed(again), unread)
+        self.hub.named_told = {}
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        self.assertEqual(len(self.hub.reviews), 1)
+        self.passes(start)
+        # Replies are not sent either while nobody can be told apart.
+        self.thread(501)
+        replies = [{"comment_id": 501, "body": answered()}]
+        for file, saying in files[:3]:
+            self.hub.named = file
+            self.stopped(lambda: pub.post_replies(self.publisher(), "claude", 7, replies, self.tmp / "replies.posted.json"), saying)
+        self.assertEqual(self.hub.review_comments, [])
+
+    def test_where_only_the_app_that_merges_is_registered_both_bots_are_still_judged(self) -> None:
+        self.only_claude()
+        self.assertEqual((app.allowed_bots(), app.is_registered("claude"), app.is_registered("codex")), (("claude",), True, False))
+        message = self.tmp / "squash.txt"
+        message.write_text(MESSAGE, encoding="utf-8")
+        # The other bot reviewed where its own app is registered. Here its approval is what GitHub shows of it.
+        start = self.started("claude")
+        self.hub.pull_body = checked_off("R1", "R2")
+        self.seeded("APPROVED", "someone-else[bot]", body=summary("승인"))
+        self.held(start, self.NONE)
+        self.seeded("APPROVED", CODEX_LOGIN, body=summary("승인"))
+        self.passes(start)
+        # Its hand in the pull request is told as well, from one commit in the middle.
+        for change in ({"makers": {OLDER: (CODEX_LOGIN, WEB_FLOW)}}, {"makers": {OLDER: (LOGIN, CODEX_LOGIN)}}, {"pushed_by": {OLDER: CODEX_LOGIN}}):
+            for name, value in change.items():
+                setattr(self.hub, name, value)
+            for dry_run in (True, False):
+                self.held(start, self.OWN, "every designated approver", self.NONE, dry_run=dry_run)
+            self.hub.makers, self.hub.pushed_by = {}, {}
+        # So is an account that is the other bot by half.
+        self.hub.pushed_by = {OLDER: "someone-else"}
+        self.hub.ids["someone-else"] = CODEX_UID
+        self.stopped(lambda: self.merge(start), self.HALF)
+        self.hub.pushed_by = {}
+        args = ("merge", "claude", "7", str(message), "--sha", HEAD, "--start", str(start))
+        code, out, err = self.run_main(*args, "--dry-run")
+        self.assertEqual((code, err, json.loads(out)["dry_run"]), (pub.EXIT_OK, "", True))
+        code, out, err = self.run_main(*args)
+        self.assertEqual((code, err, json.loads(out)["merged"]), (pub.EXIT_OK, "", True))
+        self.assertEqual([one["body"] for one in self.hub.sent("PUT", self.merge_path)], [ASKED])
+        # The other way round: the other bot opened the pull request, and the app registered here approves and merges it.
+        self.hub = Hub()
+        self.hub.author = CODEX_LOGIN
+        start = self.ready("claude")
+        self.assertEqual(self.hub.reviews[-1]["user"], {"login": LOGIN, "id": CLAUDE_UID})
+        self.passes(start)
+        for change in ({"makers": {OLDER: (LOGIN, WEB_FLOW)}}, {"pushed_by": {OLDER: LOGIN}}):
+            for name, value in change.items():
+                setattr(self.hub, name, value)
+            self.held(start, self.OWN, "every designated approver", self.NONE)
+            self.stopped(lambda: self.reviewed(self.started("claude"), agent="claude"), "an app does not approve a pull request it made a commit of or pushed to")
+            self.hub.makers, self.hub.pushed_by = {}, {}
+        self.assertEqual(self.merge(start)["merged"], True)
+
+    def test_an_account_that_is_a_bot_by_its_login_or_its_account_id_alone_stops_the_run(self) -> None:
+        opener, stranger = "contributor", "someone-else[bot]"
+        # The login of a bot under another id, and the id of a bot under another login.
+        halves = [(login, {login: 999999}) for login in (LOGIN, CODEX_LOGIN)]
+        halves += [(stranger, {stranger: number}) for number in (CLAUDE_UID, CODEX_UID)]
+        places: dict[str, Callable[[str], Any]] = {
+            "opened the pull request": lambda who: setattr(self.hub, "author", who),
+            "made a commit": lambda who: self.hub.makers.update({OLDER: (who, WEB_FLOW)}),
+            "committed a commit": lambda who: self.hub.makers.update({OLDER: (opener, who)}),
+            "pushed": lambda who: self.hub.pushed_by.update({OLDER: who}),
+            "approved": lambda who: self.seeded("APPROVED", who, body=summary("승인")),
+            "reviewed": lambda who: self.seeded("COMMENTED", who),
+            "commented": lambda who: self.hub.seed_root(7, 501, inline(), who),
+        }
+        for who, ids in halves:
+            for place, put in places.items():
+                with self.subTest(who=who, ids=ids, place=place):
+                    # Somebody who is no bot opened the pull request, made its commits and pushed them. The other app approved it.
+                    self.hub = Hub()
+                    self.hub.author = opener
+                    self.hub.makers = {sha: (opener, WEB_FLOW) for sha in self.hub.pull_commits}
+                    self.hub.pushed_by = {sha: opener for sha in self.hub.pull_commits}
+                    start = self.ready()
+                    self.passes(start)
+                    again = self.started()
+                    self.hub.ids.update(ids)
+                    put(who)
+                    for dry_run in (True, False):
+                        self.stopped(lambda: self.merge(start, dry_run=dry_run), self.HALF)
+                    self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+                    # An approval rests on who opened the pull request, made its commits and pushed them, and on its threads.
+                    if place not in ("approved", "reviewed"):
+                        sent = len(self.hub.reviews)
+                        self.stopped(lambda: self.reviewed(again), self.HALF)
+                        self.assertEqual(len(self.hub.reviews), sent)
+                    if place == "commented":
+                        replies = [{"comment_id": 501, "body": answered()}]
+                        self.stopped(lambda: pub.post_replies(self.publisher(), "claude", 7, replies, self.tmp / "replies.posted.json"), self.HALF)
+        # An account that names no id at all is not told to be anyone: what it did is not known to be nobody's.
+        self.hub = Hub()
+        start = self.ready()
+        self.hub.ids[WEB_FLOW] = None
+        self.held(start, "a commit does not name the account that made it", self.NONE)
+        self.hub.ids = {LOGIN: None, CODEX_LOGIN: CODEX_UID}
+        self.stopped(lambda: self.merge(start), "GitHub's answer about the pull request has an unexpected form")
+
+    def test_the_app_that_writes_is_the_account_main_names_for_its_bot(self) -> None:
+        other = "the app registered here is not the account main names for this bot"
+        start = self.started()
+        # Main names another account for the bot this app is registered as: under the name it has here it would review as somebody else.
+        self.hub.named["bots"]["codex"] = {"login": "renamed-reviewer[bot]", "id": CODEX_UID}
+        self.stopped(lambda: self.reviewed(start), other)
+        self.stopped(lambda: self.reviewed(start, "의견", "COMMENT"), other)
+        self.assertEqual(self.hub.reviews, [])
+        self.hub.named["bots"]["codex"] = {"login": CODEX_LOGIN, "id": CODEX_UID}
+        self.reviewed(start)
+        self.hub.pull_body = checked_off("R1", "R2")
+        self.passes(start)
+        # The app that merges is held to the same, and so is one that only answers.
+        self.hub.named["bots"]["claude"] = {"login": "renamed-merger[bot]", "id": CLAUDE_UID}
+        for dry_run in (True, False):
+            self.stopped(lambda: self.merge(start, dry_run=dry_run), other)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        self.thread(501)
+        replies = [{"comment_id": 501, "body": answered()}]
+        self.stopped(lambda: pub.post_replies(self.publisher(), "claude", 7, replies, self.tmp / "replies.posted.json"), other)
+        self.assertEqual(self.hub.review_comments, [])
+
+    def blocked_by_others(self, start: Path) -> None:
+        """A reviewer main does not name as a bot asks for changes, or has its approval dismissed, after the approval that counts."""
+        for login in ("someone-else", "someone-else[bot]"):
+            for state, saying in (("CHANGES_REQUESTED", "the last verdict of 1 reviewer(s) asks for changes"), ("DISMISSED", "the last verdict of 1 reviewer(s) was dismissed")):
+                self.seeded(state, login)
+                for dry_run in (True, False):
+                    self.assertEqual(self.held(start, dry_run=dry_run), [saying])
+                # Its next verdict takes the place of that one. An approval of its own counts for nothing, and stands against nothing.
+                self.seeded("APPROVED", login, body=summary("승인"))
+                self.passes(start)
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+
+    def test_the_last_verdict_of_a_reviewer_who_is_no_approver_holds_the_merge_back(self) -> None:
+        with self.subTest(registered="both apps"):
+            start = self.ready()
+            self.passes(start)
+            self.blocked_by_others(start)
+            self.assertEqual(self.merge(start)["merged"], True)
+        with self.subTest(registered="the app that merges"):
+            self.only_claude()
+            self.hub = Hub()
+            start = self.started("claude")
+            self.hub.pull_body = checked_off("R1", "R2")
+            self.seeded("APPROVED", CODEX_LOGIN, body=summary("승인"))
+            self.passes(start)
+            self.blocked_by_others(start)
+            self.assertEqual(self.merge(start)["merged"], True)
+
+    def test_either_bot_approves_what_the_other_opened_and_neither_what_it_had_a_hand_in(self) -> None:
+        hand = "an app does not approve a pull request it made a commit of or pushed to"
+        opened = "an app gives no verdict on a pull request it opened"
+        # Both bots may be acted as in this environment, and both apps are registered in it.
+        self.assertEqual(set(app.allowed_bots()), {"claude", "codex"})
+        self.assertTrue(app.is_registered("claude") and app.is_registered("codex"))
+        for opener, agent, approver in ((LOGIN, "codex", CODEX_LOGIN), (CODEX_LOGIN, "claude", LOGIN)):
+            with self.subTest(opener=opener, approver=approver):
+                self.hub = Hub()
+                self.hub.author = opener
+                start = self.ready(agent)
+                self.assertEqual(self.hub.reviews[-1]["user"], self.hub.user(approver))
+                # The bot that approved had no hand in the pull request: whichever of the two opened it, the approval counts.
+                self.passes(start)
+                # One commit in the middle is a hand in it, whether the bot made it, committed it or pushed it.
+                for change in ({"makers": {OLDER: (approver, WEB_FLOW)}}, {"makers": {OLDER: (opener, approver)}}, {"pushed_by": {OLDER: approver}}):
+                    for name, value in change.items():
+                        setattr(self.hub, name, value)
+                    for dry_run in (True, False):
+                        self.held(start, self.OWN, self.NONE, dry_run=dry_run)
+                    self.stopped(lambda: self.reviewed(self.started(agent), agent=agent), hand)
+                    self.hub.makers, self.hub.pushed_by = {}, {}
+                # So is opening it, whoever made and pushed the commits.
+                self.hub.author = approver
+                self.hub.makers = {sha: (opener, WEB_FLOW) for sha in self.hub.pull_commits}
+                self.hub.pushed_by = {sha: opener for sha in self.hub.pull_commits}
+                for dry_run in (True, False):
+                    self.held(start, self.OWN, self.NONE, dry_run=dry_run)
+                self.stopped(lambda: self.reviewed(self.started(agent), agent=agent), opened)
+                self.hub.author, self.hub.makers, self.hub.pushed_by = opener, {}, {}
+                self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+                report = self.merge(start)
+                self.assertEqual((report["merged"], report["head"]), (True, HEAD))
+                self.assertEqual(len(self.hub.sent("PUT", self.merge_path)), 1)
+
     # The command line
 
     def run_main(self, *argv: str) -> tuple[Optional[int], str, str]:
@@ -3347,24 +3954,28 @@ class MergeTest(PublishCase):
                         code = stop.code if isinstance(stop.code, int) else 1
         return code, out.getvalue(), err.getvalue()
 
-    def test_merge_requires_metadata_for_both_approvers(self) -> None:
+    def test_merge_needs_the_registration_of_the_app_that_merges_and_of_no_other(self) -> None:
         start = self.ready()
         message = self.tmp / "squash.txt"
         message.write_text(MESSAGE, encoding="utf-8")
         args = ("merge", "claude", "7", str(message), "--sha", HEAD, "--start", str(start))
-        for agent, reason in (
-            ("claude", "no app is registered for 'claude'"),
-            ("codex", "the name of an agent's app could not be read"),
-        ):
-            path = app.metadata_path(agent)
-            saved = path.rename(self.tmp / path.name)
-            for flags in (("--dry-run",), ()):
-                with self.subTest(agent=agent, flags=flags):
-                    code, out, err = self.run_main(*args, *flags)
-                    self.assertEqual((code, out), (pub.EXIT_STOPPED, ""))
-                    self.assertIn(reason, err)
-                    self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
-            saved.rename(path)
+        path = app.metadata_path("claude")
+        saved = path.rename(self.tmp / path.name)
+        for flags in (("--dry-run",), ()):
+            with self.subTest(flags=flags):
+                code, out, err = self.run_main(*args, *flags)
+                self.assertEqual((code, out), (pub.EXIT_STOPPED, ""))
+                self.assertIn("no app is registered for 'claude'", err)
+                self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        saved.rename(path)
+        # Who the other approver is comes from main: its app need not be registered where the merge runs.
+        app.metadata_path("codex").unlink()
+        code, out, err = self.run_main(*args, "--dry-run")
+        self.assertEqual((code, err, json.loads(out)["dry_run"]), (pub.EXIT_OK, "", True))
+        self.assertEqual(self.hub.sent("PUT", self.merge_path), [])
+        code, out, err = self.run_main(*args)
+        self.assertEqual((code, err, json.loads(out)["merged"]), (pub.EXIT_OK, "", True))
+        self.assertEqual(len(self.hub.sent("PUT", self.merge_path)), 1)
 
     def test_the_command_takes_the_message_the_commit_and_the_start_record(self) -> None:
         start = self.ready()

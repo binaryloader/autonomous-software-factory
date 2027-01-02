@@ -16,7 +16,7 @@ repo=/repos/binaryloader/autonomous-software-factory
 
 ### 1.1. 허용 목록 준비
 
-이 변경을 머지한 뒤에는 기존에 GitHub App을 등록한 환경에도 `allowed.json`이 필요하다. 목록이 없으면 `register`와 `status`를 포함해 두 Bot의 요청을 모두 거절한다. 도구가 목록을 자동으로 만들지 않는다.
+기존에 GitHub App을 등록한 환경에도 `allowed.json`이 필요하다. 목록이 없으면 `register`와 `status`를 포함해 두 Bot의 요청을 모두 거절한다. 도구가 목록을 자동으로 만들지 않는다.
 
 1. 실행 환경마다 설정 디렉터리를 확인한다. 기본 경로는 `~/.config/asf/github-apps`다. `ASF_CONFIG_DIR`을 지정했다면 그 디렉터리를 쓴다. 디렉터리가 없으면 먼저 만든다.
 2. 계정 소유자가 해당 환경에서 쓸 Bot을 정하고 설정 디렉터리에 `allowed.json`을 UTF-8로 저장한다.
@@ -31,6 +31,8 @@ repo=/repos/binaryloader/autonomous-software-factory
 ```
 
 최상위 객체에는 `version`과 `bots`를 한 번씩만 쓴다. 값이 같아도 같은 키를 두 번 쓰면 목록 전체를 거절한다. `version`은 정수 `1`이다. `bots`는 비어 있지 않은 배열이다. Claude Bot은 `"claude"`, Codex Bot은 `"codex"`로 적는다. 다른 값과 중복은 허용하지 않는다.
+
+`allowed.json`은 이 환경에서 쓸 수 있는 Bot을 제한한다. [게시 도구의 승인 후보](../publish/README.md#13-bot-식별과-승인-후보)는 `main`의 `config/bots.json`에 적힌 두 Bot이다. 예를 들어 Claude Bot만 허용한 환경에서도 `merge`는 Codex Bot의 승인을 확인한다.
 
 ### 1.2. 실행마다 맡은 Bot 지정
 
@@ -131,6 +133,8 @@ ASF_BOT=claude python3 tools/publish/asf_publish.py sync claude --branch "$branc
 
 명령줄 `api`와 게시 도구가 `api()`로 보내는 `GET`에 적용한다. 저장소 자체를 제외하면 각 경로와 그 하위 경로에 같은 권한을 요청한다. 응답 열에 적지 않은 하위 경로는 미확인이다.
 
+- 게시 도구는 Bot을 식별할 때 `/git/ref/heads/main`에서 커밋 SHA를 읽고 `/contents/config/bots.json?ref={커밋 SHA}`로 식별 파일을 조회한다.
+- 승인 제출과 머지 때는 `/git/commits/{커밋 SHA}`에서 같은 커밋의 트리 SHA를 읽는다. `/git/trees/{트리 SHA}?recursive=1`로 파일 목록을 받아 [판정에 쓸 도구](../publish/README.md#14-승인과-머지에-쓸-도구)를 대조한다.
 - `review-start`는 PR을 조회한다. `review`와 `merge`는 PR의 커밋을 읽을 때 `/pulls/{번호}/commits`를 쓰고 푸시한 계정을 확인할 때 `/activity`를 쓴다.
 - `comment`, `replies`, `review`는 본문의 커밋 해시를 링크로 바꿀 때 `/commits/{해시}`를 조회한다. `merge`는 머지 뒤 이 경로로 스쿼시 커밋을 확인한다.
 - `call`로 기존 글의 본문을 고칠 때는 [형식 검사가 필요한 경로](../publish/README.md#24-그-밖의-쓰기-요청)에서 원문을 조회한다.
@@ -206,6 +210,8 @@ ASF_BOT=claude python3 tools/publish/asf_publish.py sync claude --branch "$branc
 개인 키는 macOS 키체인에 저장한다. 서명할 때 표준 입력으로 키를 전달한다. 설치 토큰은 대상 저장소 하나와 지정한 권한으로 요청하며 토큰을 출력하는 명령은 없다. HTTP 리디렉션을 따르지 않는다. 일반 API 응답에는 요청한 자료가 그대로 포함될 수 있으므로 공개 전 내용을 검토한다.
 
 GitHub App 등록 정보는 허용 목록과 같은 디렉터리의 `claude.json`과 `codex.json`에 각각 저장한다. App ID, 슬러그, 이름, GitHub 주소와 소유자만 기록한다.
+
+게시 도구는 명령에 지정한 Bot을 확인할 때 등록 정보의 `slug`에 `[bot]`을 붙여 `main`의 `login`과 대조한다. 두 값이 다르면 중단한다. `config/bots.json`의 `id`에는 GitHub 계정 ID를 쓴다. 등록 정보의 App ID와는 구분한다.
 
 ### 3.1. 설정 디렉터리와 동시 등록
 
