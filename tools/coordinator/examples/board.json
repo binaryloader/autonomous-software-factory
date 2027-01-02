@@ -1,0 +1,26 @@
+{
+  "as_of": "2027-01-01T02:00:00Z",
+  "card_count": 6,
+  "cards": [
+    {"kind": "issue", "number": 101, "status": "Backlog"},
+    {"kind": "issue", "number": 102, "status": "Backlog"},
+    {"kind": "issue", "number": 103, "status": "Ready"},
+    {"kind": "issue", "number": 104, "status": "In Progress"},
+    {"kind": "issue", "number": 106, "status": "In Progress"},
+    {"kind": "pr", "number": 203, "status": "In Review"}
+  ],
+  "issue_count": 6,
+  "pr_count": 3,
+  "records": {
+    "101": {"updated_at": "2027-01-01T00:00:00Z"},
+    "102": {"updated_at": "2027-01-01T00:00:00Z", "owner": "개발 담당", "order": "첫 번째"},
+    "103": {"updated_at": "2027-01-01T00:00:00Z", "remaining": "종료 보고"},
+    "104": {"updated_at": "2027-01-01T00:00:00Z"},
+    "105": {"updated_at": "2027-01-01T00:00:00Z", "blocked": "시험 장비를 확보해야 한다."},
+    "106": {
+      "updated_at": "2027-01-01T00:00:00Z",
+      "evidence": {"배포를 확인했다.": "https://github.com/binaryloader/autonomous-software-factory/issues/106#issuecomment-9001"}
+    }
+  },
+  "reviews": {"202": {"count": 1, "request": 9002}}
+}
