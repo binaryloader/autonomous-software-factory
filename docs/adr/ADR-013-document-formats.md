@@ -6,6 +6,7 @@
 - 출처: Engineering Council 1 회의록 [11절](../meetings/ASF-2026-002-engineering-council-1.md#11-공통-절차와-자동화2027-01-01-안건-17부터-20까지)(안건 20)
 - 보완: Engineering Council 2 회의록 [3절](../meetings/ASF-2027-001-engineering-council-2.md#3-산출물별-형식)(안건 3)
 - 개정 근거: [이슈 #23의 리뷰 형식 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8273069819)과 [새 글에 적용할 버전 결정](https://github.com/binaryloader/autonomous-software-factory/issues/23#issuecomment-8275708356)
+- 개정 근거: [이슈 #38의 v2 표기 제한과 버전 유지 결정](https://github.com/binaryloader/autonomous-software-factory/issues/38#issuecomment-8278140351)과 [링크와 이미지의 차단 범위](https://github.com/binaryloader/autonomous-software-factory/issues/38#issuecomment-8278348518)
 
 ## 1. 배경
 
@@ -44,6 +45,14 @@ v2 리뷰 요약에서 접기 태그는 2절 끝의 블록을 여는 줄과 제�
 
 새 글에는 그 종류를 정의한 최신 버전만 허용한다. v2를 도입한 뒤에는 이미 열린 스레드에도 v2로 답한다. 기존 글은 스레드 안에서도 한 건씩 본문에 맞는 버전으로 읽는다. 같은 종류의 두 버전에 모두 맞으면 버전을 임의로 정하지 않고 중단한다. 기존 글을 `call`로 고칠 때는 원래 글의 종류와 버전을 유지한다.
 
+### 2.4. 판정과 근거를 가리는 표기
+
+리뷰 요약과 인라인 의견, 두 종류의 답글에서 판정이나 근거를 가릴 수 있는 표기를 [v2 공통 정의](../../formats/v2/common.json)의 `forbidden`으로 제한한다. HTML 표기와 이름이 빈 링크, 대체 텍스트가 빈 이미지는 줄 전체에서 찾는다. 링크 참조 정의는 줄 앞의 공백과 목록 기호, 인용 기호를 건너뛴 뒤 찾는다.
+
+요약의 접기 블록 세 줄과 끝줄을 감싸는 `sub` 태그는 형식에 맞게 유지한다. 접은 항목의 근거와 끝줄 안의 값은 검사한다. 인라인 의견은 수정할 코드를 그대로 제시할 수 있도록 제안 문장 뒤의 코드 블록 하나만 표기 검사에서 제외한다.
+
+새 글과 승인이나 머지 전에 다시 읽는 기존 v2 글에 같은 기준을 적용한다. v1 글과 PR 검토 항목의 판정은 바꾸지 않는다.
+
 ## 3. 근거와 고르지 않은 대안
 
 웹 입력 틀만으로는 API 요청을 검사할 수 없다. 문체 규칙을 복사하거나 경로마다 정의를 따로 관리하면 변경할 때 서로 어긋난다.
@@ -51,6 +60,10 @@ v2 리뷰 요약에서 접기 태그는 2절 끝의 블록을 여는 줄과 제�
 충족한 항목만 접으면 근거를 남기면서도 아직 확인하거나 고칠 일을 먼저 보여 줄 수 있다. 접기 블록을 중첩하면 근거를 읽기 위해 블록을 두 번 펼쳐야 한다. 다른 절에서 블록을 열고 닫지 않으면 뒤에 나오는 판정까지 가려질 수 있어 요약 전체에서 접기 태그의 위치를 제한한다.
 
 앞줄에서 닫지 않은 백틱이 다음 줄의 첫 백틱과 짝을 이루면 그 뒤의 태그가 코드 구간 밖에 놓인다. [GitHub의 Markdown 렌더링 API로 확인한 사례](https://github.com/binaryloader/autonomous-software-factory/pull/37#issuecomment-8277072476)에서는 HTML 블록 안에 코드 예시로 쓴 태그도 실제 접기 블록을 만들었다. 여는 백틱 앞의 역슬래시만 세면 이런 경우를 놓친다. 검사기는 각 줄이 화면에 어떻게 보일지 추정하지 않고 원문에서 접기 태그의 위치를 확인한다.
+
+[렌더링 시험](https://github.com/binaryloader/autonomous-software-factory/issues/38#issuecomment-8277973136)에서 닫지 않은 HTML 주석은 뒤의 판정까지 가렸다. [링크 참조 정의를 근거로 쓴 시험](https://github.com/binaryloader/autonomous-software-factory/issues/38#issuecomment-8278343105)에서는 화면에 빈 항목만 남아도 검사기가 근거로 인정했다. 표기마다 화면에 보일지 추정하면 앞 문단이나 목록 구조에 따라 판정이 달라진다. 원문에 같은 기준을 적용하고 화면에 보이는 표기까지 차단될 때 참고할 [수정 예시](../../formats/README.md#14-v2에서-판정과-근거가-가려지지-않게-쓰기)를 제공한다.
+
+[본문 형식이 같은 v3를 추가한 모의 테스트](https://github.com/binaryloader/autonomous-software-factory/issues/38#issuecomment-8278125122)에서는 정상 승인 요약이 두 버전에 맞아 머지 검사가 멈췄다. 금지한 표기를 넣은 요약은 오히려 v2로만 읽혀 머지 검사를 통과했다. 이 때문에 v2의 검사 기준을 고친다.
 
 한 항목에 수정 요청이 여러 건 붙을 수 있어 항목 수와 의견 수를 구분한다.
 

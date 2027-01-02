@@ -1885,6 +1885,42 @@ class GateTest(PublishCase):
             self.assertEqual(codes(wrapped), ["unexpected_line"], tag)
         send(said(rows).replace("- R2 | 충족 | 근거를 확인했다", "- R2 | 충족 | `details` 블록과 `summary` 제목을 확인했다"))
 
+    def test_a_summary_and_a_reply_that_hide_what_they_say_are_not_sent(self) -> None:
+        start = self.start()
+        codes = lambda run: [shown.split(" | ")[-1] for _, shown in self.caught(run)]
+        whole = summary("승인")
+        send = lambda body: self.judge(self.approval(body=body), start)
+        send(whole)
+        # A fold or a comment in a value of the footer: the tag around the footer is the only one it holds.
+        for old, new in (("`gpt-6.3-astra`", "`<details>`"), ("`high`", "`<!--`")):
+            spoiled = whole.replace(old, new)
+            self.assertNotEqual(spoiled, whole)
+            self.assertEqual(codes(lambda: send(spoiled)), ["invalid_footer"], new)
+        # A comment that is not closed, a definition of a link and a link with no name, none of which shows what it holds.
+        # The same written over two lines: a name that a backslash ends the first line of, and a name that is the break alone.
+        across = ("> 1. [메모\\\n>    근거]: README.md", "변경 전체를 [\n ](README.md)에서 읽었다.", "변경 전체를 ![\n](test.png)에서 읽었다.")
+        # And a definition after a carriage return alone, where a page begins a line and the text as written does not.
+        across += ("변경 전체를 읽었다.\r\r[메모]: README.md",)
+        for text in ("<!-- 변경 전체를 읽었다.", "[메모]: README.md", "변경 전체를 [](README.md)에서 읽었다.") + across:
+            spoiled = whole.replace("변경 전체를 읽었다.", text)
+            self.assertNotEqual(spoiled, whole)
+            self.assertEqual(codes(lambda: send(spoiled)), ["unexpected_line"], text)
+        # A carriage return alone on a blank line before the footer, a line that is left out before the summary is read.
+        blank = whole.replace(FOOTER, "\r \n" + FOOTER)
+        self.assertNotEqual(blank, whole)
+        self.assertEqual(codes(lambda: send(blank)), ["unexpected_line"])
+        # A reply that settles a comment while an item of its evidence shows nothing.
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        shown = "- 근거: 고친 줄을 확인했다."
+        for item in ("[메모]: README.md", "<!-- 테스트도 확인했다."):
+            hidden = settled().replace(shown, f"- 근거:\n  - 고친 줄을 확인했다.\n  - {item}")
+            self.assertEqual(codes(lambda: self.answer("codex", [{"comment_id": 501, "body": hidden}], start)), ["unexpected_line"], item)
+            # Sent along with an approval, it is stopped as a reply and leaves the comment open for the approval.
+            both = codes(lambda: self.judge(self.approval(thread_replies=[{"comment_id": 501, "body": hidden}]), start))
+            self.assertEqual(both, ["unexpected_line", "approval_blocked"], item)
+        self.answer("codex", [{"comment_id": 501, "body": settled()}], start)
+
     def test_a_text_that_follows_two_versions_stops_a_review(self) -> None:
         start = self.start()
         self.hub.seed_root(7, 501, inline_1(must=True), CODEX_LOGIN)
@@ -2950,6 +2986,49 @@ class MergeTest(PublishCase):
             self.hub.told = {"review_comments": count}
             self.stopped(lambda: self.merge(start), whole)
         self.hub.told = {}
+        self.passes(start)
+
+    def test_what_hides_a_verdict_or_its_evidence_holds_the_merge(self) -> None:
+        start = self.ready()
+        self.passes(start)
+        approval = self.hub.reviews[-1]
+        whole = approval["body"]
+        wrong = "the approval does not hold as it stands: "
+        # The summary of the approval is read again as it stands on GitHub, with the check a new one is held to.
+        spoiled = (
+            ("`gpt-6.3-astra`", "`<details>`", "invalid_footer"),
+            ("변경 전체를 읽었다.", "<!-- 변경 전체를 읽었다.", "unexpected_line"),
+            ("변경 전체를 읽었다.", "[메모]: README.md", "unexpected_line"),
+            ("변경 전체를 읽었다.", "> 1. [메모\\\n>    근거]: README.md", "unexpected_line"),
+            ("변경 전체를 읽었다.", "변경 전체를 [\n ](README.md)에서 읽었다.", "unexpected_line"),
+            ("변경 전체를 읽었다.", "변경 전체를 ![\n](test.png)에서 읽었다.", "unexpected_line"),
+            ("변경 전체를 읽었다.", "변경 전체를 읽었다.\r\r[메모]: README.md", "unexpected_line"),
+            ("`gpt-6.3-astra`", "`a\r\r[메모]: README.md\r\rb`", "invalid_footer"),
+            (FOOTER, "\r \n" + FOOTER, "unexpected_line"),
+            ("- R1 | 충족 | 근거를 확인했다", "- R1 | 충족 | <sub>근거를 확인했다</sub>", "unexpected_line"),
+        )
+        for old, new, code in spoiled:
+            approval["body"] = whole.replace(old, new)
+            self.assertNotEqual(approval["body"], whole)
+            self.assertTrue(any(reason.startswith(wrong) and reason.endswith(code) for reason in self.held(start)), new)
+        approval["body"] = whole
+        self.passes(start)
+        # A last word that calls a comment settled while an item of its evidence shows nothing leaves the comment open.
+        open_ = "a comment that must be fixed before the merge is open"
+        self.thread(501)
+        self.hub.seed_reply(7, 501, answered())
+        shown = "- 근거: 고친 줄을 확인했다."
+        for item in ("[메모]: README.md", "<!-- 테스트도 확인했다."):
+            hidden = settled().replace(shown, f"- 근거:\n  - 고친 줄을 확인했다.\n  - {item}")
+            self.assertNotEqual(hidden, settled())
+            reply = self.hub.seed_reply(7, 501, hidden, CODEX_LOGIN)
+            self.held(start, open_)
+            # An approval is not sent over it either.
+            before = len(self.hub.reviews)
+            with self.assertRaises(pub.PublishError):
+                self.reviewed(self.started())
+            self.assertEqual(len(self.hub.reviews), before)
+        self.hub.seed_reply(7, 501, settled(), CODEX_LOGIN)
         self.passes(start)
 
     def test_a_comment_that_must_be_fixed_is_settled_for_the_head_only(self) -> None:

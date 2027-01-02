@@ -15,6 +15,7 @@ import io
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -669,6 +670,25 @@ class VersionsTest(unittest.TestCase):
         with self.assertRaises(fmt.FormatError):
             fmt.Library.load(self.root)
 
+    def test_what_a_version_forbids_is_refused_when_the_checker_cannot_use_it(self) -> None:
+        wrong: list[Any] = [None, {}, [], "a", {"elsewhere": ["a"]}, {"anywhere": []}, {"anywhere": [""]}, {"anywhere": "a"}, {"anywhere": [1]}, {"anywhere": ["("]}, {"opening": ["("]}]
+        # A count of repeats past what the engine holds is no pattern error to it, and is refused all the same.
+        wrong.append({"anywhere": ["a{4294967296}"]})
+        if sys.version_info >= (3, 11):
+            # A flag for the whole pattern is fine alone and is refused where the checker puts the pattern.
+            wrong.append({"opening": ["(?i)abc"]})
+        for value in wrong:
+            shutil.rmtree(self.root)
+            shutil.copytree(FORMATS.root.parent, self.root)
+            self.change("v2/common.json", lambda d: d.update(forbidden=value))
+            with self.assertRaises(fmt.FormatError, msg=repr(value)):
+                fmt.Library.load(self.root)
+        # A version that names nothing of the kind is read as before.
+        shutil.rmtree(self.root)
+        shutil.copytree(FORMATS.root.parent, self.root)
+        self.change("v2/common.json", lambda d: d.pop("forbidden"))
+        self.assertEqual(fmt.Library.load(self.root).check("inline", INLINE_2.replace("두 조건이 한", "두 조건이 <b> 한"), INLINE_FACTS, new=True), [])
+
     def test_a_version_cannot_be_loaded_without_the_ones_before_it(self) -> None:
         with self.assertRaises(fmt.FormatError):
             fmt.Formats.load(self.root / "v2")
@@ -775,7 +795,8 @@ class SecondVersionTest(unittest.TestCase):
         self.assertEqual(said("- R1 | 충족 | 요약에 `<details> 블록이 하나뿐이다"), ["unexpected_line"])
         # A tag that is only spoken of is named without its brackets. Another tag is none of the fold's.
         self.assertEqual(said("- R1 | 충족 | 요약에 `details` 블록과 `summary` 제목이 하나씩 있다"), [])
-        self.assertEqual(said("- R1 | 충족 | `<sub>`와 <sub>는 접는 태그가 아니다"), [])
+        # Another tag folds nothing, and is kept out all the same: see the test of markup below.
+        self.assertEqual(said("- R1 | 충족 | `<sub>`와 <sub>는 접는 태그가 아니다"), ["unexpected_line"])
         # Outside the rows as well: a fold opened in another section would hide what comes after it.
         elsewhere = lambda old, text: latest("review", review_2().replace(old, text), REVIEW_FACTS_2)
         self.assertEqual(elsewhere("회의록과 두 README를 대조했다.", "<details>회의록과 두 README를 대조했다."), ["unexpected_line"])
@@ -790,6 +811,219 @@ class SecondVersionTest(unittest.TestCase):
         # The first version folds nothing and reads such a row as it did.
         rows = "- R1 | 충족 | <details> 블록이 하나뿐이다\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다"
         self.assertEqual(conditions("review", review(rows=rows), REVIEW_FACTS), [])
+
+    def test_no_markup_of_html_stands_in_a_summary_outside_the_lines_the_format_writes(self) -> None:
+        scope = "회의록과 두 README를 대조했다."
+        elsewhere = lambda text: latest("review", review_2().replace(scope, text), REVIEW_FACTS_2)
+        # A comment that is never closed hides all that follows it, and one that is closed hides what it holds.
+        # A code span, a quote and a code fence keep none of it from being read as markup.
+        hiding = (
+            "<!-- 회의록과 두 README를 대조했다.",
+            "<!-- 숨긴 근거 --> 회의록을 대조했다.",
+            "회의록의 `<!-- 주석 -->`을 대조했다.",
+            "회의록을 <sub>작게</sub> 대조했다.",
+            "<video>",
+            "회의록을 대조했다.</p>",
+            "<?php",
+            "<!DOCTYPE html>",
+            "> <!-- 인용문 안\n> 회의록을 대조했다.",
+            "회의록을 대조했다.\n\n```text\n<!-- 코드 블록 안\n```",
+            # An address in angle brackets is written as a link with a name.
+            "회의록을 대조했다. <https://example.com>",
+            # A tag the renderer would not read is still held by the check of the fold.
+            "< details>회의록을 대조했다.",
+        )
+        for text in hiding:
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        # A bracket that no letter, slash, mark of exclamation or question follows opens no tag.
+        for text in ("값이 a < b인지 대조했다.", "3 <= 4와 `a < b`를 대조했다."):
+            self.assertEqual(elsewhere(text), [], text)
+        # In every section: what is asked for, a row that is shown, a row that is folded and what is left for later.
+        held = {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}
+        asked = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", requests="- 근거를 <!-- 주석에 넣지 말고 본문에 적어 주세요.")
+        self.assertEqual(latest("review", asked, held), ["unexpected_line"])
+        row = "- R1 | 충족 | 본문과 게시 순서가 일치했다"
+        for text in ("- R1 | 충족 | <sub>작게 쓴 근거</sub>", "- R1 | 충족 | 근거 <!-- 숨김"):
+            self.assertEqual(latest("review", review_2().replace(row, text), REVIEW_FACTS_2), ["unexpected_line"], text)
+        folded = "<details>\n<summary>충족 1개</summary>\n\n- R2 | 충족 | 두 판이 같은 목록을 가리킨다\n\n</details>"
+        shown = review_2(
+            decision=f"수정 후 승인 | HEAD {HEAD_LINK}",
+            counts="검토 항목 2개 중 미충족 1개, 미확인 0개, 이관 0개예요.",
+            open="- R1 | 미충족 | 게시 순서가 <b>다르다</b>",
+            folded=folded,
+        )
+        self.assertEqual(latest("review", shown, held), ["unexpected_line"])
+        self.assertEqual(latest("review", review_2(later="없다. <!-- 숨김"), REVIEW_FACTS_2), ["unexpected_line"])
+        # The three lines of the fold are the format's own and stay.
+        self.assertEqual(latest("review", review_2(), REVIEW_FACTS_2), [])
+        # The first version reads such a text as it did.
+        self.assertEqual(conditions("review", review(scope="<!-- 회의록과 두 README를 대조했다."), REVIEW_FACTS), [])
+
+    def test_a_footer_holds_no_markup_but_the_tag_around_it(self) -> None:
+        body = review_2()
+        self.assertEqual(latest("review", body, REVIEW_FACTS_2), [])
+        for old, new in (("`some-model`", "`<details>`"), ("`high`", "`<!--`"), ("`some-model`", "`a<b`")):
+            self.assertEqual(latest("review", body.replace(old, new), REVIEW_FACTS_2), ["invalid_footer"], new)
+        self.assertEqual(latest("review", body.replace("`some-model`", "`a < b`"), REVIEW_FACTS_2), [])
+        # One agent's text sent for it by the other names who wrote it, and that name is read the same way.
+        sent = FOOTER.replace("<sub>", "<sub>작성: Codex · ")
+        self.assertEqual(latest("review", body.replace(FOOTER, sent), REVIEW_FACTS_2), [])
+        for name in ("<details>", "<!--", "a<b"):
+            self.assertEqual(latest("review", body.replace(FOOTER, sent.replace("Codex", name)), REVIEW_FACTS_2), ["invalid_footer"], name)
+
+    def test_a_link_definition_and_a_link_with_no_name_are_kept_out_of_every_kind(self) -> None:
+        scope = "회의록과 두 README를 대조했다."
+        elsewhere = lambda text: latest("review", review_2().replace(scope, text), REVIEW_FACTS_2)
+        # A definition shows nothing of itself, so a paragraph or an item made of one is empty on the page.
+        # It is read once the marks of lists and quotes before it are taken off, however they are stacked.
+        definitions = (
+            "[메모]: README.md",
+            "[메모]:\nREADME.md",
+            "> 1. [메모]: README.md",
+            "- > - [메모]: README.md",
+            "[메모\n둘째 줄]: README.md",
+            "회의록을 대조했다.\n[메모]: README.md",
+            "[메모]: 설명 문장",
+        )
+        for text in definitions:
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        self.assertEqual(latest("review", review_2(later="[메모]: README.md"), REVIEW_FACTS_2), ["unexpected_line"])
+        held = {**REVIEW_FACTS_2, "event": "REQUEST_CHANGES", "blocking": True}
+        for asked in ("- [메모]: README.md", "- 머지 전에 [](README.md)를 고쳐 주세요."):
+            body = review_2(decision=f"수정 후 승인 | HEAD {HEAD_LINK}", requests=asked)
+            self.assertEqual(latest("review", body, held), ["unexpected_line"], asked)
+        # A link keeps its name on one line and its address in the parentheses after it.
+        for text in ("[메모](README.md)", "[메모](README.md)를 대조했다.", "[ 메모 ](README.md)", "[메모] 를 대조했다.", "회의록 [메모]: README.md", "![그림](test.png)"):
+            self.assertEqual(elsewhere(text), [], text)
+        # A link or a picture with no name, or with blanks for one, wherever on the line it stands.
+        for text in ("[](README.md)", "회의록의 [ ](README.md)를 대조했다.", "![](test.png)", "회의록의 ![ ](test.png)를 대조했다."):
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        row = "- R1 | 충족 | 본문과 게시 순서가 일치했다"
+        for text in ("- R1 | 충족 | [](README.md)", "- R1 | 충족 | ![ ](test.png)"):
+            self.assertEqual(latest("review", review_2().replace(row, text), REVIEW_FACTS_2), ["unexpected_line"], text)
+        # The first version reads both as it did.
+        for text in ("[메모]: README.md", "[](https://x.com)", "![ ](test.png)"):
+            self.assertEqual(conditions("review", review(later=text), REVIEW_FACTS), [], text)
+
+    def test_a_name_that_breaks_off_at_the_end_of_a_line_is_kept_out(self) -> None:
+        scope = "회의록과 두 README를 대조했다."
+        elsewhere = lambda text: latest("review", review_2().replace(scope, text), REVIEW_FACTS_2)
+        # A name may go on in the next line. One backslash left at the end of the first closes nothing.
+        for text in ("[메모\\\n근거]: README.md", "> 1. [메모\\\n>    근거]: README.md", "- > - [메모\\\n      근거]: README.md"):
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        # A name of nothing but the break of a line shows as little as an empty one.
+        for text in ("문장 [\n ](README.md) 끝", "문장 ![\n](test.png) 끝", "문장 [\\\n](README.md) 끝", "> 문장 [\n> ](README.md) 끝"):
+            self.assertEqual(elsewhere(text), ["unexpected_line"], text)
+        for text in ("배열 a[0]을 읽었다.", "a[i] < b[j]", "[메모](README.md)를 대조했다."):
+            self.assertEqual(elsewhere(text), [], text)
+
+    def test_a_block_that_a_line_leaves_is_not_left_out_as_the_code_of_a_proposal(self) -> None:
+        # Inside the item of the proposal, a line that is not indented as far as the item ends the block on the page.
+        left = "\n\n  ```text\n  first\n[메모]: README.md\n  ```"
+        self.assertEqual(latest("inline", INLINE_2 + left, INLINE_FACTS), ["unexpected_line"])
+        self.assertEqual(latest("inline", INLINE_2 + left.replace("[메모]: README.md", "List<T>"), INLINE_FACTS), ["unexpected_line"])
+        # A block that stays in the item, or that opens outside it, is code to its closing fence.
+        whole = (
+            "\n\n  ```html\n  <details>\n  [메모]: README.md\n  ```",
+            "\n\n  ```html\n  <details>\n\n    <!-- 주석\n  ```",
+            "\n\n```html\n<details>\n  <!-- 주석\n[메모]: README.md\n```",
+            "\n\n ```html\n<details>\n[메모]: README.md\n ```",
+        )
+        for block in whole:
+            self.assertEqual(latest("inline", INLINE_2 + block, INLINE_FACTS), [], block)
+
+    def test_a_block_inside_the_item_of_a_proposal_ends_where_a_page_ends_it(self) -> None:
+        # Inside the item a fence is indented from where the item's text begins: two to five columns from the margin close the block.
+        for closing in ("    ```", "     ```", "\t```"):
+            after = f"\n\n  ```text\n  first\n{closing}\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + after, INLINE_FACTS), ["unexpected_line"], closing)
+            self.assertEqual(latest("inline", INLINE_2 + f"\n\n  ```text\n  [메모]: README.md\n{closing}", INLINE_FACTS), [], closing)
+        # Six columns are four past the item: the line is code, and the block runs on to the fence after it.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n  ```text\n  first\n      ```\n  [메모]: README.md\n  ```", INLINE_FACTS), [])
+        # A block that opens at the margin is closed from the margin, as before.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```text\nfirst\n    ```\n[메모]: README.md\n```", INLINE_FACTS), [])
+        # A line that holds a blank character other than a space or a tab is a line of text to the page, and ends the item like one.
+        for blank in ("\u3000", "\u00a0", "\x0c"):
+            left = f"\n\n  ```text\n  first\n{blank}\n\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + left, INLINE_FACTS), ["unexpected_line"], repr(blank))
+        # Spaces and tabs alone are a blank line, and a character indented as far as the item is code.
+        for blank in ("", " ", "\t", "  \u3000"):
+            stays = f"\n\n  ```text\n  first\n{blank}\n\n  [메모]: README.md\n  ```"
+            self.assertEqual(latest("inline", INLINE_2 + stays, INLINE_FACTS), [], repr(blank))
+
+    def test_a_line_that_a_page_ends_at_a_carriage_return_is_refused(self) -> None:
+        # A carriage return that no newline follows ends a line on the page: what comes after it is a line the checker did not read.
+        hidden = "\r\r[메모]: README.md"
+        author = f"반영 | {HEAD_LINK}\n\n- 근거: 나눠 적었다."
+        settled = f"해결 | HEAD {HEAD_LINK}\n\n- 근거: 고친 줄을 확인했다."
+        texts = (
+            ("inline", INLINE_2, "나온다."),
+            ("review", review_2(), "대조했다."),
+            ("author_reply", author, "적었다."),
+            ("reviewer_reply", settled, "확인했다."),
+        )
+        for kind, body, end in texts:
+            self.assertEqual(latest(kind, body, body_only=True), [], kind)
+            self.assertEqual(latest(kind, body.replace(end, end + hidden), body_only=True), ["unexpected_line"], kind)
+            # A text whose lines all end with both characters is read as it was.
+            self.assertEqual(latest(kind, body.replace("\n", "\r\n"), body_only=True), [], kind)
+            # On a blank line at the end as well, which is left out before the text is read.
+            self.assertEqual(latest(kind, body + "\n\r", body_only=True), ["unexpected_line"], kind)
+        # And on one before the footer: the line is blank to the checker, and the footer after it is still the last line.
+        for blank in ("\r \n", "\r\r\n"):
+            self.assertEqual(latest("review", review_2().replace(FOOTER, blank + FOOTER), REVIEW_FACTS_2), ["unexpected_line"], repr(blank))
+        # It is refused in the code of a proposal too, where it may close the block before the fence the checker reads.
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```text\nfirst\r```\r[메모]: README.md\n```", INLINE_FACTS), ["unexpected_line"])
+        # In a value of the footer it is the footer that is refused.
+        self.assertEqual(latest("review", review_2().replace("`some-model`", "`a\r\r[메모]: README.md\r\rb`"), REVIEW_FACTS_2), ["invalid_footer"])
+        # The version before reads such a line as it did.
+        one = INLINE.replace("나온다.", "나온다." + hidden)
+        self.assertEqual(sorted({finding.condition for finding in FORMATS_OF_ONE.check("inline", one, INLINE_FACTS)}), [])
+
+    def test_a_comment_and_the_replies_hold_no_markup_outside_the_block_of_a_proposal(self) -> None:
+        self.assertEqual(latest("inline", INLINE_2, INLINE_FACTS), [])
+        evidence = "- 근거: 한 문장에 조건 둘이 나온다."
+        spoiled = (
+            INLINE_2.replace("두 조건이 한", "두 조건이 <video> 한"),
+            INLINE_2.replace("- 문제: 두", "- 문제: <!-- 두"),
+            INLINE_2.replace("두 조건이 한", "두 조건이 `<b>` 한"),
+            INLINE_2.replace("두 조건이 한", "두 조건이 [](a.md) 한"),
+            INLINE_2.replace(evidence, "- 근거:\n  - 한 문장에 조건 둘이 나온다.\n  - <!-- 숨긴 근거"),
+            INLINE_2.replace(evidence, "- 근거:\n  - 한 문장에 조건 둘이 나온다.\n  - [메모]: README.md"),
+            # The sentence of the proposal is read like any other line.
+            INLINE_2.replace("두 문장으로 나눈다.", "<sub>두 문장</sub>으로 나눈다."),
+        )
+        for body in spoiled:
+            self.assertEqual(latest("inline", body, INLINE_FACTS), ["unexpected_line"], body)
+        self.assertEqual(latest("inline", INLINE_2.replace("두 조건이 한", "a < b 조건이 한"), INLINE_FACTS), [])
+        # The one block after the proposal is code that is shown as it is written: nothing in it is read.
+        block = "\n\n```html\n<details>\n<!-- 주석\n[메모]: README.md\n[](README.md)\n```"
+        self.assertEqual(latest("inline", INLINE_2 + block, INLINE_FACTS), [])
+        self.assertEqual(latest("inline", INLINE_2 + "\n\n```html\n<p>\n```\n<!-- 뒤", INLINE_FACTS), ["unexpected_line"])
+        # An author's reply, with the reason on its first line when nothing was changed.
+        author = f"반영 | {HEAD_LINK}\n\n- 근거: 두 문장으로 나눴다."
+        self.assertEqual(latest("author_reply", author, body_only=True), [])
+        self.assertEqual(latest("author_reply", "미반영 | 범위 밖이다\n\n- 근거: 이번 변경과 관계가 없다.", body_only=True), [])
+        for body in (
+            author.replace("두 문장으로", "<!-- 두 문장으로"),
+            f"반영 | {HEAD_LINK}\n\n- 근거:\n  - 두 문장으로 나눴다.\n  - [메모]: README.md",
+            "미반영 | <!-- 범위 밖이다\n\n- 근거: 이번 변경과 관계가 없다.",
+        ):
+            self.assertEqual(latest("author_reply", body, body_only=True), ["unexpected_line"], body)
+        # A reviewer's reply: an item of evidence that shows nothing leaves the verdict standing on less than it says.
+        settled = f"해결 | HEAD {HEAD_LINK}\n\n- 근거:\n  - 두 문장으로 나뉘었다.\n  - 테스트가 그 경우를 다룬다."
+        self.assertEqual(latest("reviewer_reply", settled, body_only=True), [])
+        for body in (
+            settled.replace("테스트가 그", "<!-- 테스트가 그"),
+            settled.replace("테스트가 그 경우를 다룬다.", "[메모]: README.md"),
+            settled.replace("테스트가 그 경우를 다룬다.", "![](test.png)"),
+            f"이관 동의 | HEAD {HEAD_LINK}\n\n- 후속 이슈: {ISSUE_LINK}\n- 근거: <b>범위</b>를 별도 작업에서 정한다.",
+        ):
+            self.assertEqual(latest("reviewer_reply", body, body_only=True), ["unexpected_line"], body)
+        # The first version of each reads such a text as it did, and a kind with one version is not touched.
+        self.assertEqual(conditions("inline", INLINE.replace("두 조건이 한", "두 조건이 <video> 한"), body_only=True), [])
+        boxes = "## 4. 리뷰 요청\n\n- [ ] R1 | 필수 | <b>확인</b>한다."
+        self.assertEqual(conditions("pr_checklist", boxes, {"checked_ids": [], "retired_ids": []}), [])
 
     def test_the_counts_and_the_order_are_held_against_what_was_asked_and_sent(self) -> None:
         self.assertEqual(latest("review", review_2(), {**REVIEW_FACTS_2, "blocking_comments": 1}), ["comment_count_mismatch"])
