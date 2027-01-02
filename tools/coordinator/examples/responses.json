@@ -1,0 +1,125 @@
+{
+  "/issues?state=all&sort=created&direction=asc&per_page=100&page=1": [
+    {
+      "id": 1101,
+      "number": 101,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/101",
+      "state": "open",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": ""
+    },
+    {
+      "id": 1102,
+      "number": 102,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/102",
+      "state": "open",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": null
+    },
+    {
+      "id": 1103,
+      "number": 103,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/103",
+      "state": "open",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": "- 구현 PR: #201"
+    },
+    {
+      "id": 1104,
+      "number": 104,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/104",
+      "state": "open",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": "- 구현 PR: https://github.com/binaryloader/autonomous-software-factory/pull/202\n- 참고 자료: https://github.com/binaryloader/autonomous-software-factory/pull/203"
+    },
+    {
+      "id": 1105,
+      "number": 105,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/105",
+      "state": "open",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": ""
+    },
+    {
+      "id": 1106,
+      "number": 106,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/issues/106",
+      "state": "closed",
+      "updated_at": "2027-01-01T00:00:00Z",
+      "body": "## 3. 완료 조건\n\n- [x] 배포를 확인했다."
+    },
+    {
+      "id": 1201,
+      "number": 201,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/201",
+      "state": "closed",
+      "pull_request": {
+        "url": "https://api.github.com/repos/binaryloader/autonomous-software-factory/pulls/201"
+      }
+    },
+    {
+      "id": 1202,
+      "number": 202,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/202",
+      "state": "open",
+      "pull_request": {
+        "url": "https://api.github.com/repos/binaryloader/autonomous-software-factory/pulls/202"
+      }
+    },
+    {
+      "id": 1203,
+      "number": 203,
+      "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/203",
+      "state": "closed",
+      "pull_request": {
+        "url": "https://api.github.com/repos/binaryloader/autonomous-software-factory/pulls/203"
+      }
+    }
+  ],
+  "/pulls/201": {
+    "id": 1201,
+    "number": 201,
+    "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/201",
+    "state": "closed",
+    "merged": true
+  },
+  "/pulls/202": {
+    "id": 1202,
+    "number": 202,
+    "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/202",
+    "state": "open",
+    "merged": false,
+    "mergeable": false,
+    "head": {
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "comments": 1,
+    "requested_reviewers": [],
+    "requested_teams": []
+  },
+  "/issues/202/comments?per_page=100&page=1": [
+    {
+      "id": 9002,
+      "created_at": "2027-01-01T00:00:00Z",
+      "body": "최신 변경을 검토해 주세요."
+    }
+  ],
+  "/pulls/202/reviews?per_page=100&page=1": [
+    {
+      "id": 501,
+      "state": "COMMENTED",
+      "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "user": {
+        "login": "reviewer"
+      },
+      "submitted_at": "2027-01-01T01:00:00Z"
+    }
+  ],
+  "/pulls/203": {
+    "id": 1203,
+    "number": 203,
+    "html_url": "https://github.com/binaryloader/autonomous-software-factory/pull/203",
+    "state": "closed",
+    "merged": false
+  }
+}
