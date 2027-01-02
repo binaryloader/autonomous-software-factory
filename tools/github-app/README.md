@@ -20,8 +20,9 @@ repo=/repos/binaryloader/autonomous-software-factory
 
 1. 실행 환경마다 설정 디렉터리를 확인한다. 기본 경로는 `~/.config/asf/github-apps`다. `ASF_CONFIG_DIR`을 지정했다면 그 디렉터리를 쓴다. 디렉터리가 없으면 먼저 만든다.
 2. 계정 소유자가 해당 환경에서 쓸 Bot을 정하고 설정 디렉터리에 `allowed.json`을 UTF-8로 저장한다.
-3. 도구를 실행할 macOS 계정이 설정 디렉터리와 파일을 모두 소유하는지 확인한다. 어느 쪽도 심볼릭 링크여서는 안 된다. 그룹과 다른 사용자에게 쓰기 권한을 주지 않는다. 예를 들어 디렉터리는 `0700`, 파일은 `0600`으로 둔다.
-4. [2.1절의 `status`](#21-status)로 허용한 Bot의 등록 상태를 확인한다.
+3. 설정 경로는 디렉터리여야 하고 `allowed.json`은 일반 파일이어야 한다. 도구는 이름 있는 파이프(FIFO)나 디렉터리를 목록으로 열지 않는다. 두 경로 모두 심볼릭 링크를 허용하지 않는다. 도구를 실행할 macOS 계정이 두 경로를 모두 소유해야 한다. 그룹이나 다른 계정에 쓰기 권한을 주지 않는다. 예를 들어 디렉터리는 `0700`, 파일은 `0600`으로 둔다.
+4. 두 경로의 접근 제어 목록(ACL)을 확인한다. 허용 항목이 하나라도 있으면 대상 계정이나 권한의 종류와 관계없이 거절한다. 읽기만 허용한 항목도 마찬가지다. 거부 항목만 있으면 ACL 검사를 통과한다. 시스템에 ACL 조회 함수가 없거나 ACL을 읽는 중에 오류가 나면 거절한다.
+5. [2.1절의 `status`](#21-status)로 허용한 Bot의 등록 상태를 확인한다.
 
 두 Bot을 모두 허용하는 `allowed.json`의 예시다.
 
@@ -29,14 +30,16 @@ repo=/repos/binaryloader/autonomous-software-factory
 {"version": 1, "bots": ["claude", "codex"]}
 ```
 
-최상위 객체에는 `version`과 `bots`만 둔다. `version`은 정수 `1`이다. `bots`는 비어 있지 않은 배열이다. Claude Bot은 `"claude"`, Codex Bot은 `"codex"`로 적는다. 다른 값과 중복은 허용하지 않는다.
+최상위 객체에는 `version`과 `bots`를 한 번씩만 쓴다. 값이 같아도 같은 키를 두 번 쓰면 목록 전체를 거절한다. `version`은 정수 `1`이다. `bots`는 비어 있지 않은 배열이다. Claude Bot은 `"claude"`, Codex Bot은 `"codex"`로 적는다. 다른 값과 중복은 허용하지 않는다.
 
 ### 1.2. 실행마다 맡은 Bot 지정
 
 - 두 Bot을 허용하면 명령 앞에 `ASF_BOT=claude` 또는 `ASF_BOT=codex`를 붙인다. 값이 없거나 명령 인자와 다르면 중단한다. Python에서 호출할 때도 `ASF_BOT`과 `agent`가 일치해야 한다.
 - 하나만 허용하면 목록에 있는 Bot으로만 실행할 수 있다. 예를 들어 `"bots": ["codex"]`이면 `ASF_BOT` 값과 관계없이 Codex Bot만 허용한다.
 
-목록을 읽을 수 없거나 1.1절의 조건을 어기면 두 Bot을 모두 거절한다. `register()`, `status()`, `app_jwt()`, `installation_token()`, `api()`, `push_plan()`, `push()`는 허용하지 않은 Bot으로 호출하면 키체인 조회와 네트워크 요청 전에 `NotAllowed` 예외를 던진다. 명령줄에서는 이유를 표준 오류에 쓰고 종료 코드 `1`로 끝난다.
+목록을 읽을 수 없거나 1.1절의 조건을 어기면 두 Bot을 모두 거절한다. 명령줄에서는 이유를 표준 오류에 쓰고 종료 코드 `1`로 끝난다.
+
+허용하지 않은 Bot으로 `register()`, `status()`, `app_jwt()`, `installation_token()`, `api()`, `push_plan()`, `push()`를 호출하면 키체인 조회와 네트워크 요청 전에 `NotAllowed` 예외가 발생한다. `keychain_has()`, `keychain_load()`, `keychain_store()`, `keychain_delete()`를 직접 호출해도 `/usr/bin/security`를 실행하기 전에 같은 예외가 발생한다.
 
 ## 2. 명령
 
@@ -234,6 +237,8 @@ python3 -B -m unittest test_asf_github_app
 ASF_TEST_KEYCHAIN=1 python3 -B -m unittest test_asf_github_app.KeychainTest.test_real_keychain_round_trip
 ```
 
-테스트 135개 중 실제 키체인 시험 1개는 기본 실행에서 건너뛴다. `NeedsTest`는 구현과 별도로 정한 기대값을 권한 표의 모든 행과 대조한다. `NarrowTokenTest`와 `PushTest`는 대표 요청의 설치 토큰 요청 본문을 확인한다. `AllowTest`는 거절한 요청이 키체인이나 GitHub에 도달하지 않는지 확인한다.
+테스트 139개 중 실제 키체인 시험 1개는 기본 실행에서 건너뛴다. `NeedsTest`는 구현과 별도로 정한 기대값을 권한 표의 모든 행과 대조한다. `NarrowTokenTest`와 `PushTest`는 대표 요청의 설치 토큰 요청 본문을 확인한다.
+
+`AllowTest`는 허용하지 않은 Bot으로 키체인 함수를 직접 호출해도 `security`가 실행되지 않는지 확인한다. 중복 키가 있는 목록과 일반 파일이 아닌 목록도 검사한다. macOS에서는 임시 디렉터리와 파일에 `chmod +a`로 ACL 항목을 추가해 모드 비트만으로는 구분할 수 없는 경우를 시험한다.
 
 모의 서버로 요청 본문의 바이트가 그대로 전달되는지와 커밋 생성 요청의 필드를 검사한다. 기준 SHA나 커밋 목록이 바뀌면 첫 Git 객체를 보내기 전에 멈추는지 확인한다. `before_send`의 호출 시점과 횟수도 검사한다. 이 테스트로는 GitHub가 실제로 표시하는 커밋 작성자와 서명 상태, Bot 간 승인 가능 여부와 필수 승인 집계 방식을 확인할 수 없다.

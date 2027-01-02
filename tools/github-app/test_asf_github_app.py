@@ -21,6 +21,7 @@ import re
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -422,10 +423,7 @@ class ExchangeTest(unittest.TestCase):
         self.assertNotIn(CODE, str(caught.exception))
 
 
-class KeychainTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.keychain = FakeKeychain()
-
+class KeychainTest(ConfigCase):
     def test_key_round_trips_and_stays_off_every_command_line(self) -> None:
         app.keychain_store("claude", 4242, test_key(), self.keychain)
         self.assertEqual(app.keychain_load("claude", 4242, self.keychain), test_key())
@@ -1932,6 +1930,10 @@ class AllowTest(ConfigCase):
             lambda: app.push_plan(agent, here, "feat/x", self.github, self.keychain),
             lambda: app.push(agent, here, "feat/x", self.github, self.keychain),
             lambda: app.register(agent, "not a valid name!!", 0, True, 10, self.github, self.keychain, self.opened.append),
+            lambda: app.keychain_has(agent, 4242, self.keychain),
+            lambda: app.keychain_load(agent, 4242, self.keychain),
+            lambda: app.keychain_store(agent, 4242, test_key(), self.keychain),
+            lambda: app.keychain_delete(agent, 4242, self.keychain),
         )
 
     def assert_refused(self, agent: str) -> None:
@@ -1973,6 +1975,10 @@ class AllowTest(ConfigCase):
             '{"version": true, "bots": ["claude"]}',
             '{"version": "1", "bots": ["claude"]}',
             '{"version": 1, "bots": ["claude"], "default": "claude"}',
+            '{"version": 1, "bots": ["codex"], "bots": ["claude"]}',
+            '{"version": 1, "bots": ["claude"], "bots": ["claude"]}',
+            '{"version": 2, "version": 1, "bots": ["claude"]}',
+            '{"version": 1, "version": 1, "bots": ["claude"]}',
             '{"version": 1, "bots": ["Claude"]}',
             '{"version": 1, "bots": ["*"]}',
         )
@@ -1996,6 +2002,60 @@ class AllowTest(ConfigCase):
             elsewhere.write_text(json.dumps({"version": 1, "bots": ["claude"]}))
             os.symlink(elsewhere, path)
             self.assert_refused("claude")
+
+    def test_a_key_named_twice_never_picks_the_bot(self) -> None:
+        self.allow_bots(raw='{"version": 1, "bots": ["claude"], "bots": ["codex"]}')
+        for name in (None, "claude", "codex"):
+            with self.acting(name):
+                self.assert_refused("claude")
+                self.assert_refused("codex")
+
+    @unittest.skipUnless(sys.platform == "darwin", "access control lists are read the macOS way")
+    def test_a_list_an_access_control_list_opens_allows_nothing(self) -> None:
+        path = self.allow_bots("claude")
+
+        def acl(*args: str) -> None:
+            subprocess.run(["/bin/chmod", *args], check=True, capture_output=True)
+
+        with self.acting("claude"):
+            self.assert_goes_through("claude")
+            for place in (path, path.parent):
+                grant = "everyone allow write" if place is path else "everyone allow add_file,delete_child"
+                acl("+a", "everyone deny delete", str(place))
+                self.assertEqual(stat.S_IMODE(os.lstat(place).st_mode) & 0o022, 0)
+                self.assert_goes_through("claude")
+                acl("+a", grant, str(place))
+                self.assertEqual(stat.S_IMODE(os.lstat(place).st_mode) & 0o022, 0)
+                self.assert_refused("claude")
+                acl("-N", str(place))
+                self.assert_goes_through("claude")
+
+    def test_an_access_control_list_that_cannot_be_read_allows_nothing(self) -> None:
+        self.allow_bots("claude")
+        with self.acting("claude"):
+            self.assert_goes_through("claude")
+            with mock.patch.object(app, "_acl_lets_in", side_effect=OSError(1, "no")) as asked:
+                self.assert_refused("claude")
+            self.assertTrue(asked.called)
+            with mock.patch.object(app, "_acl_lets_in", return_value=True):
+                self.assert_refused("claude")
+            with mock.patch.object(app.ctypes, "CDLL", return_value=object()):
+                self.assert_refused("claude")
+            self.assert_goes_through("claude")
+
+    def test_a_list_that_is_not_a_regular_file_is_never_opened(self) -> None:
+        path = self.allow_bots("claude")
+        with self.acting("claude"):
+            path.unlink()
+            os.mkfifo(path, 0o600)
+            with mock.patch.object(Path, "read_text", side_effect=AssertionError("opened")):
+                self.assert_refused("claude")
+            path.unlink()
+            path.mkdir(mode=0o700)
+            self.assert_refused("claude")
+            path.rmdir()
+            self.allow_bots("claude")
+            self.assert_goes_through("claude")
 
     def test_a_directory_behind_a_symbolic_link_allows_nothing(self) -> None:
         real = self.tmp / "config"

@@ -26,6 +26,8 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import ctypes
+import errno
 import fcntl
 import hmac
 import html
@@ -376,6 +378,7 @@ def keychain_account(agent: str, app_id: int) -> str:
 
 def keychain_has(agent: str, app_id: int, runner: Callable[..., Any] = subprocess.run) -> bool:
     """Whether the entry exists. A lookup that fails is an error, not an absence."""
+    allow(agent)
     account = keychain_account(agent, app_id)
     done = _run([SECURITY, "find-generic-password", "-a", account, "-s", KEYCHAIN_SERVICE], runner, text=True)
     if done.returncode == 0:
@@ -386,6 +389,7 @@ def keychain_has(agent: str, app_id: int, runner: Callable[..., Any] = subproces
 
 
 def keychain_load(agent: str, app_id: int, runner: Callable[..., Any] = subprocess.run) -> str:
+    allow(agent)
     account = keychain_account(agent, app_id)
     done = _run([SECURITY, "find-generic-password", "-a", account, "-s", KEYCHAIN_SERVICE, "-w"], runner, text=True)
     if done.returncode == SECURITY_NOT_FOUND:
@@ -400,6 +404,7 @@ def keychain_load(agent: str, app_id: int, runner: Callable[..., Any] = subproce
 
 def keychain_delete(agent: str, app_id: int, runner: Callable[..., Any] = subprocess.run) -> None:
     """Remove the entry. An entry that is already gone is not an error."""
+    allow(agent)
     account = keychain_account(agent, app_id)
     done = _run([SECURITY, "delete-generic-password", "-a", account, "-s", KEYCHAIN_SERVICE], runner, text=True)
     if done.returncode not in (0, SECURITY_NOT_FOUND):
@@ -429,6 +434,7 @@ def keychain_store(
     remove, whatever it holds. When the add command runs out of time its
     outcome is unknown, so the error names the entry and nothing is removed.
     """
+    allow(agent)
     if keychain_has(agent, app_id, runner):
         raise AppError("a key for this app is already in the Keychain; it was left untouched")
     account = keychain_account(agent, app_id)
@@ -490,6 +496,58 @@ def metadata_path(agent: str) -> Path:
     return config_dir() / f"{agent}.json"
 
 
+_ACL_TYPE_EXTENDED = 0x00000100
+_ACL_FIRST_ENTRY, _ACL_NEXT_ENTRY = 0, -1
+_ACL_EXTENDED_ALLOW = 1
+
+
+def _acl_lets_in(path: Path) -> bool:
+    """Whether an access control list on the path grants anything.
+
+    The mode bits say nothing about it: a file that reads 0644 can still let a
+    named group write. An entry that only denies grants nothing, and macOS puts
+    such entries on home folders, so those pass. What cannot be read counts as
+    an error for the caller to refuse on.
+    """
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.acl_get_link_np.restype = ctypes.c_void_p
+        libc.acl_get_link_np.argtypes = [ctypes.c_char_p, ctypes.c_int]
+        libc.acl_get_entry.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
+        libc.acl_get_tag_type.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+        libc.acl_free.argtypes = [ctypes.c_void_p]
+    except AttributeError:
+        raise OSError(errno.ENOTSUP, "access control lists cannot be read on this system") from None
+    acl = libc.acl_get_link_np(os.fsencode(path), _ACL_TYPE_EXTENDED)
+    if not acl:
+        code = ctypes.get_errno()
+        if code == errno.ENOENT:
+            return False
+        raise OSError(code, "the access control list could not be read")
+    try:
+        entry, which = ctypes.c_void_p(), _ACL_FIRST_ENTRY
+        while libc.acl_get_entry(acl, which, ctypes.byref(entry)) == 0:
+            tag = ctypes.c_int()
+            if libc.acl_get_tag_type(entry, ctypes.byref(tag)) != 0:
+                raise OSError(ctypes.get_errno(), "the access control list could not be read")
+            if tag.value == _ACL_EXTENDED_ALLOW:
+                return True
+            which = _ACL_NEXT_ENTRY
+        return False
+    finally:
+        libc.acl_free(acl)
+
+
+def _no_repeats(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object, refusing one that names a key twice instead of keeping the last."""
+    made: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in made:
+            raise ValueError(f"the key '{key}' appears more than once")
+        made[key] = value
+    return made
+
+
 def allowed_bots() -> tuple[str, ...]:
     """The bots this environment may act as, as the account owner wrote them down.
 
@@ -500,14 +558,16 @@ def allowed_bots() -> tuple[str, ...]:
     try:
         if directory.is_symlink() or path.is_symlink():
             raise NotAllowed("the list of allowed bots is behind a symbolic link; nothing was read or sent")
-        for place in (directory, path):
+        for place, is_kind in ((directory, stat.S_ISDIR), (path, stat.S_ISREG)):
             info = os.lstat(place)
-            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
+            if not is_kind(info.st_mode):
+                raise NotAllowed("the list of allowed bots is not a regular file in a directory; nothing was read or sent")
+            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022 or _acl_lets_in(place):
                 raise NotAllowed(
                     "the list of allowed bots belongs to another user or lets others write to it; "
                     "nothing was read or sent"
                 )
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_repeats)
     except FileNotFoundError:
         raise NotAllowed(f"no bot is allowed in this environment; the account owner lists them in {ALLOWED_FILE}") from None
     except (OSError, ValueError):
