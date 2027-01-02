@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "bots": {
+    "claude": {"login": "binaryloader-asf-claude[bot]", "id": 376049531},
+    "codex": {"login": "binaryloader-asf-codex[bot]", "id": 376049734}
+  }
+}
