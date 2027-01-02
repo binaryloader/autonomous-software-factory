@@ -37,7 +37,9 @@ class Check(unittest.TestCase):
 
     def test_six_states_and_daily_inventory(self):
         rows = self.check()
-        for n, expected in enumerate(coord.STATES, 101):
+        self.assertIn("`Backlog` 상태를 유지한다.", rows["issue", 101])
+        self.assertNotIn("→", rows["issue", 101])
+        for n, expected in enumerate(coord.STATES[1:], 102):
             self.assertIn(f"→ `{expected}`", rows["issue", n])
         self.assertIn("카드 없음", rows["issue", 105])
         self.assertIn("카드를 추가", rows["issue", 105])
@@ -139,6 +141,19 @@ class Check(unittest.TestCase):
                 self.assertNotIn(("issue", 104), rows)
                 self.assertIn("PR 번호", errors[0])
 
+    def test_inconsistent_pull_details_or_missing_request_record(self):
+        for change in ({"state": "closed"}, {"html_url": coord.WEB + "/pull/201"}, {"merged": True}):
+            with self.subTest(change=change), patch.dict(self.pull, change):
+                rows, errors = coord.check(self.get, self.board)
+                self.assertIn("PR 상태와 머지 여부", errors[0])
+                self.assertNotIn(("pr", 202), rows)
+                self.assertNotIn(("issue", 104), rows)
+        del self.board["reviews"]["202"]
+        rows, errors = coord.check(self.get, self.board)
+        self.assertIn("리뷰 요청 기록", errors[0])
+        self.assertNotIn(("pr", 202), rows)
+        self.assertNotIn(("issue", 104), rows)
+
     def test_conflict_and_request_without_verdict(self):
         line = self.check()["pr", 202]
         for value in ("대상 브랜치와 충돌", "충돌을 해결", "리뷰 요청 뒤", "판정을 요청"):
@@ -165,6 +180,27 @@ class Check(unittest.TestCase):
             self.assertNotIn("승인", self.check()["pr", 202])
         self.data[REVIEWS][0]["user"] = {"login": "other"}
         self.assertIn("승인", self.check()["pr", 202])
+
+    def test_dismissed_approval_reopens_review_wait_in_draft(self):
+        self.pull["mergeable"] = True
+        self.review["state"] = "APPROVED"
+        before = self.check()
+        self.assertIn("최신 HEAD에 승인", before["pr", 202])
+        self.review["state"] = "DISMISSED"
+        text = coord.draft(AT, self.check(), [], before)
+        self.assertIn("/pull/202", text)
+        self.assertIn("판정을 요청", text)
+        self.assertNotIn("점검 사유가 해소", text)
+        self.assertNotIn("최신 HEAD에 승인", text)
+
+    def test_dismissal_supersedes_only_the_same_reviewers_verdict(self):
+        self.review["state"] = "APPROVED"
+        later = dict(self.review, id=502, state="DISMISSED", submitted_at="2027-01-01T01:30:00Z")
+        self.data[REVIEWS].append(later)
+        self.board["reviews"]["202"]["count"] = 2
+        self.assertIn("판정을 요청", self.check()["pr", 202])
+        later["user"] = {"login": "other"}
+        self.assertNotIn("판정을 요청", self.check()["pr", 202])
 
     def test_verdict_before_new_request(self):
         self.review["state"] = "CHANGES_REQUESTED"
@@ -213,6 +249,8 @@ class Check(unittest.TestCase):
         self.board["cards"][1]["status"] = "Ready"
         text = coord.draft(AT, self.check(), [], before)
         self.assertIn("/issues/102", text)
+        self.assertIn("`Ready` 상태를 유지한다.", text)
+        self.assertNotIn("→", text)
         self.assertEqual(text.count("https://"), 1)
         self.pull["mergeable"] = True
         self.review["state"] = "APPROVED"
@@ -267,6 +305,19 @@ class Check(unittest.TestCase):
         self.assertIn("리뷰 목록 1페이지", text)
         self.assertNotIn("private", text)
         self.assertNotIn(("issue", 104), rows)
+
+    def test_event_save_requires_previous_report(self):
+        args = [str(EXAMPLES / "board.json"), "--responses", str(EXAMPLES / "responses.json")]
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "partial.json"
+            for event in (["--merged", "201"], ["--closed", "106"]):
+                with self.subTest(event=event), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(coord.main(args + event), 0)
+                    with self.assertRaises(SystemExit) as caught:
+                        coord.main(args + event + ["--save", str(target)])
+                    self.assertEqual(caught.exception.code, 2)
+                    self.assertIn("--previous", err.getvalue())
+                    self.assertFalse(target.exists())
 
     def test_replay_and_baseline_across_scopes(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(coord, "build_opener") as opener:

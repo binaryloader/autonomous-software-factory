@@ -259,7 +259,11 @@ def inspect_pull(get, number, listed, reviews):
         alerts.append("대상 브랜치와 충돌한다. 충돌을 해결하고 새 HEAD에서 다시 검토한다.")
     if any(state == "APPROVED" and commit == sha for _, state, commit in latest):
         alerts.append("최신 HEAD에 승인이 남아 있다. 독립 승인과 나머지 머지 조건을 확인한다.")
-    if pending or (requested_at and not any(at >= requested_at and commit == sha for at, _, commit in latest)):
+    unanswered = requested_at is not None and not any(
+        at >= requested_at and commit == sha and state in ("APPROVED", "CHANGES_REQUESTED")
+        for at, state, commit in latest
+    )
+    if pending or unanswered:
         alerts.append("리뷰 요청 뒤 판정을 기다린다. 리뷰어에게 최신 HEAD의 판정을 요청한다.")
     if alerts:
         alerts.insert(0, f"HEAD `{sha}`")
@@ -307,7 +311,8 @@ def issue_line(issue, record, current, numbers, inspected):
         current = "카드 없음"
         action = "이슈 카드를 추가한다. " + action
     sources = "".join(f" {link('pr', n)}({inspected[n].state})" for n in sorted(numbers))
-    return f"`{current}` → `{status}` {reason} {action}{sources}"
+    change = f"`{current}` 상태를 유지한다." if current == status else f"`{current}` → `{status}`"
+    return f"{change} {reason} {action}{sources}"
 
 
 def pull_line(pull, current, attached, links_complete):
@@ -416,10 +421,12 @@ def main(argv=None):
     event.add_argument("--merged", type=int, metavar="PR")
     event.add_argument("--closed", type=int, metavar="ISSUE")
     parser.add_argument("--previous", type=Path, help="compare with the last report")
-    parser.add_argument("--save", type=Path, help="create a new comparison file after a complete check")
+    parser.add_argument("--save", type=Path, help="create a comparison file with --daily or --previous")
     args = parser.parse_args(argv)
     if any(n is not None and not positive(n) for n in (args.merged, args.closed)):
         parser.error("expected a positive number")
+    if args.save and not args.daily and not args.previous:
+        parser.error("--save requires --previous when using --merged or --closed")
     at = None
     before = {}
     try:
