@@ -4,14 +4,14 @@
 
 ## 1. 실행 준비
 
-저장소 루트에서 다음 명령으로 사용법을 확인한다. 모든 명령은 규칙을 읽을 때 `gh`로 비공개 저장소 목록을 조회한다. 글과 브랜치를 올릴 때는 [GitHub App 도구](../github-app/README.md)의 설치 설정과 키체인을 사용한다. 브랜치를 검사하거나 동기화할 때는 `git`도 필요하다. 동기화할 때 Git은 로컬 설정에 따라 `origin`에서 객체를 가져온다.
+저장소 루트에서 다음 명령으로 사용법을 확인한다. 규칙을 읽을 때는 `gh`로 비공개 저장소 목록을 조회한다. 글과 브랜치를 올릴 때는 [GitHub App 도구](../github-app/README.md)의 설치 설정과 키체인을 사용한다. 브랜치를 검사하거나 동기화할 때는 `git`도 필요하다. 동기화할 때 Git은 로컬 설정에 따라 `origin`에서 객체를 가져온다.
 
 ```sh
 tool=tools/publish/asf_publish.py
 python3 "$tool" --help
 ```
 
-`check`는 파일 내용만 검사한다. `merge`는 `claude`로만 실행할 수 있다. 그 밖의 명령에서는 Claude Bot을 `claude`로 지정하고 Codex Bot을 `codex`로 지정한다. 아래 예시의 `--dry-run`은 GitHub에 글이나 Git 객체를 쓰지 않고 게시 기록도 만들지 않는다. 커밋과 PR의 HEAD 등은 필요에 따라 조회한다. 실제로 게시할 때는 `--dry-run`을 뺀다. 그 실행에서 다시 검사한다.
+`check`는 Bot을 지정하지 않고 파일 내용을 검사한다. 아래 예시의 `--dry-run`은 GitHub에 글이나 Git 객체를 쓰지 않고 게시 기록도 만들지 않는다. 커밋과 PR의 HEAD 등은 필요에 따라 조회한다. 실제로 게시할 때는 `--dry-run`을 뺀다. 그 실행에서 다시 검사한다.
 
 ### 1.1. 규칙 파일
 
@@ -47,6 +47,14 @@ python3 "$tool" --help
 
 내장 규칙은 일부 토큰 형식과 개인 키 머리글, 이메일 주소, 홈 디렉터리와 일부 임시 경로를 찾는다. 예시용으로 예약된 일부 도메인의 이메일은 허용한다. 검사는 입력을 줄 단위로 읽는다. 줄을 나눠 쓴 표현이나 규칙에 없는 정보가 통과할 수 있으므로 공개할 내용은 따로 검토한다.
 
+### 1.2. 게시할 Bot 확인
+
+이 변경을 머지한 뒤에는 [GitHub App 도구의 허용 목록](../github-app/README.md#11-허용-목록-준비)을 실행 환경마다 준비한다. `check`만 목록 없이 실행할 수 있다. `check`도 1.1절의 규칙 파일은 필요하다.
+
+Claude Bot은 `claude`, Codex Bot은 `codex`로 지정한다. 두 Bot을 모두 허용하면 아래 예시처럼 명령 앞에 `ASF_BOT`을 지정한다. Bot을 바꿀 때는 환경 변수와 명령 인자를 함께 바꾼다. 하나만 허용하면 `ASF_BOT`을 생략할 수 있다. `merge`는 Claude Bot만 요청할 수 있다.
+
+명령줄 인자를 읽은 뒤 규칙 파일을 열기 전에 Bot을 검사한다. 목록이 없거나 유효하지 않거나 지정한 Bot을 허용하지 않으면 종료 코드 `3`으로 중단한다. 두 Bot을 허용한 환경에서 `ASF_BOT`이 없거나 인자와 다른 경우도 같다. 이때는 `gh`와 키체인을 호출하지 않고 네트워크 요청도 보내지 않는다. `review-start`와 `sync`, `--dry-run`에도 같은 검사를 적용한다.
+
 ## 2. 명령
 
 ### 2.1. 파일 검사
@@ -62,8 +70,8 @@ python3 "$tool" check tools/publish/README.md tools/github-app/README.md
 예시의 이슈 번호와 댓글 ID는 가상 값이다. 실행할 때는 실제 대상의 번호와 ID로 바꾼다.
 
 ```sh
-python3 "$tool" comment codex 101 comment.md --dry-run
-python3 "$tool" replies claude "$pr" replies.json --dry-run
+ASF_BOT=codex python3 "$tool" comment codex 101 comment.md --dry-run
+ASF_BOT=claude python3 "$tool" replies claude "$pr" replies.json --dry-run
 ```
 
 `comment`에는 이슈나 PR 번호와 본문 파일을 넘긴다. 본문 양끝의 줄바꿈은 제거한다. `replies`에는 대상 PR 번호와 JSON 배열 파일을 넘긴다. `$pr`에는 PR 번호를 지정한다. 배열의 `comment_id`에는 첫 의견의 ID를 넣는다.
@@ -92,10 +100,10 @@ python3 "$tool" replies claude "$pr" replies.json --dry-run
 
 #### 2.3.1. 검토 시작 기록
 
-검토를 시작할 때 `$pr`에 PR 번호를 지정하고 `$start`에는 새 기록을 쓸 파일 경로를 지정한다. 게시 결과를 저장하는 `--record`와 다른 파일을 쓴다. 이 절의 예시는 Claude Bot이 연 PR을 Codex Bot이 검토하는 경우다. Claude Bot이 검토할 때는 아래 명령의 `codex`를 `claude`로 바꾼다.
+검토를 시작할 때 `$pr`에 PR 번호를 지정하고 `$start`에는 새 기록을 쓸 파일 경로를 지정한다. 게시 결과를 저장하는 `--record`와 다른 파일을 쓴다. 이 절의 예시는 Claude Bot이 연 PR을 Codex Bot이 검토하는 경우다. Claude Bot이 검토할 때는 `ASF_BOT` 값과 명령 인자를 모두 `claude`로 바꾼다.
 
 ```sh
-python3 "$tool" review-start codex "$pr" "$start"
+ASF_BOT=codex python3 "$tool" review-start codex "$pr" "$start"
 ```
 
 `review-start`는 GitHub에서 읽은 PR 본문이 [v1 검토 항목 형식](../../formats/v1/pr_checklist.json)에 맞을 때만 기록을 만든다. 체크한 근거는 이때 대조하지 않는다. 기록에는 버전과 저장소, PR 번호, HEAD, 항목 ID별 정책, 검토 항목의 체크 표시를 뺀 본문의 SHA-256을 담는다. 본문은 저장하지 않는다. 기존 파일은 덮어쓰지 않는다. `--dry-run`을 붙이면 HEAD와 항목 수를 확인할 수 있지만 파일은 생기지 않는다.
@@ -103,8 +111,8 @@ python3 "$tool" review-start codex "$pr" "$start"
 리뷰어는 아래 두 명령 중 목적에 맞는 명령에 같은 시작 기록을 넘긴다. PR을 연 Bot이 `replies`로 답할 때는 시작 기록이 필요 없다.
 
 ```sh
-python3 "$tool" review codex "$pr" review.json --start "$start" --dry-run
-python3 "$tool" replies codex "$pr" reviewer-replies.json --start "$start" --dry-run
+ASF_BOT=codex python3 "$tool" review codex "$pr" review.json --start "$start" --dry-run
+ASF_BOT=codex python3 "$tool" replies codex "$pr" reviewer-replies.json --start "$start" --dry-run
 ```
 
 시작 기록을 읽을 수 없거나 버전이나 필수 필드의 자료형이 맞지 않으면 기록이 없는 것으로 처리한다. 저장소나 PR 번호가 달라도 마찬가지다. 리뷰어의 글이 본문 검사를 통과하면 사실 대조에서 `facts_missing`으로 막힌다. 기록의 출처는 인증하지 않으므로 검토를 시작할 때 직접 만든 파일을 쓴다.
@@ -183,7 +191,7 @@ python3 "$tool" replies codex "$pr" reviewer-replies.json --start "$start" --dry
 ### 2.4. 그 밖의 쓰기 요청
 
 ```sh
-python3 "$tool" call claude PATCH /issues/101 --input issue.json --dry-run
+ASF_BOT=claude python3 "$tool" call claude PATCH /issues/101 --input issue.json --dry-run
 ```
 
 `call`은 `_CALL_PATHS`에 있는 메서드와 경로의 조합만 받는다. 이슈와 PR, 댓글, 리뷰, 라벨, 마일스톤 등에 대한 쓰기 요청 한 건을 처리한다. 저장소 접두사를 빼고 경로를 적는다. 본문이 있으면 `--input`으로 JSON 객체 파일을 지정한다. 입력 파일 없이 실제로 보낼 때는 `--record`가 필요하다.
@@ -214,7 +222,7 @@ python3 "$tool" call claude PATCH /issues/101 --input issue.json --dry-run
 
 ```sh
 branch=$(git branch --show-current)
-python3 "$tool" push claude --branch "$branch" --repo-dir . --dry-run
+ASF_BOT=claude python3 "$tool" push claude --branch "$branch" --repo-dir . --dry-run
 ```
 
 `--repo-dir`의 기본값은 현재 디렉터리다. `main`과 `master`에는 올릴 수 없다. 첫 원격 조회 전에 브랜치 이름이 들어가는 네 가지 표기를 모두 검사한다. 하나라도 규칙에 걸리면 조회를 보내지 않는다.
@@ -226,7 +234,7 @@ python3 "$tool" push claude --branch "$branch" --repo-dir . --dry-run
 | 조회 경로 | `/repos/<소유자>/<저장소>/git/ref/heads/<브랜치>` |
 | 갱신 경로 | `/repos/<소유자>/<저장소>/git/refs/heads/<브랜치>` |
 
-원격에 같은 이름이 없으면 원격 `main`부터 계산한다. 단일 부모로 이어지는 로컬 커밋만 대상으로 삼는다.
+원격에 같은 이름이 없으면 원격 `main`부터 계산한다. 단일 부모로 이어지는 로컬 커밋만 대상으로 삼는다. `push --dry-run`은 `metadata`와 `contents` 읽기만 요청한다. 검사에 통과한 커밋을 실제로 게시할 때는 [별도 설치 토큰](../github-app/README.md#263-작업-브랜치-게시)에 `metadata` 읽기와 `contents` 쓰기를 요청한다.
 
 - 커밋마다 메시지와 변경 경로를 검사한다. 삭제한 경로도 포함한다. 추가하거나 바꾼 파일은 커밋마다 전체 내용을 읽는다. 다음 커밋에서 지워도 앞선 커밋의 검사 대상에 남는다.
 - 심볼릭 링크는 Git에 저장된 대상 문자열을 검사한다. 링크를 따라가지는 않는다.
@@ -240,8 +248,8 @@ python3 "$tool" push claude --branch "$branch" --repo-dir . --dry-run
 
 ```sh
 branch=$(git branch --show-current)
-python3 "$tool" push claude --branch "$branch" --sync --dry-run
-python3 "$tool" sync claude --branch "$branch" --dry-run
+ASF_BOT=claude python3 "$tool" push claude --branch "$branch" --sync --dry-run
+ASF_BOT=claude python3 "$tool" sync claude --branch "$branch" --dry-run
 ```
 
 - `push --sync`는 게시 계획을 세우기 전에 현재 브랜치와 작업 트리, `origin` 주소를 확인한다. 실제로 보낼 커밋이 있으면 등록 모듈의 `push()` 함수가 게시 계획을 다시 대조한 뒤 같은 조건을 한 번 더 확인한다. `--dry-run`이거나 보낼 커밋이 없으면 두 번째 확인과 기록 갱신, 동기화를 생략한다.
@@ -315,10 +323,12 @@ git rev-parse HEAD '@{upstream}'
 
 `$pr`에는 PR 번호를 넣고 `$sha`에는 승인된 HEAD의 전체 SHA를 소문자 16진수 40자로 넣는다. `$start`에는 승인한 Bot이 검토를 시작할 때 2.3.1절의 `review-start`로 만든 파일을 지정한다. 승인 뒤에 새로 만든 기록으로 대신하지 않는다.
 
-머지는 항상 Claude Bot이 요청한다. Claude Bot이 연 PR에는 Codex Bot의 승인이 필요하다. Codex Bot이 연 PR에서는 도구가 Claude Bot의 승인과 머지를 모두 허용한다. 두 경우 모두 승인할 Bot은 커밋 작성과 푸시에 참여하지 않아야 한다.
+머지는 항상 Claude Bot이 요청한다. Claude Bot이 연 PR에는 커밋 작성과 푸시에 참여하지 않은 Codex Bot의 승인이 필요하다.
+
+두 Bot을 같은 macOS 계정에서 쓰는 동안에는 [이슈 #22의 운영 결정](https://github.com/binaryloader/autonomous-software-factory/issues/22#issuecomment-8302968617)에 따라 Codex Bot이 연 PR의 머지를 보류한다. 현재 `merge`는 두 Bot을 함께 허용했는지 검사하지 않는다. Claude Bot의 승인이 있어도 이 조건을 자동으로 검사할 때까지 해당 PR에 머지를 요청하지 않는다. 허용 목록은 이번 명령에 쓸 Bot만 제한한다. 승인 후보는 2.7.1절의 기준으로 판정한다.
 
 ```sh
-python3 "$tool" merge claude "$pr" squash.txt --sha "$sha" --start "$start" --dry-run
+ASF_BOT=claude python3 "$tool" merge claude "$pr" squash.txt --sha "$sha" --start "$start" --dry-run
 ```
 
 `squash.txt`는 스쿼시 커밋에 쓸 UTF-8 메시지 파일이다. 첫 줄에 앞뒤 공백 없이 제목을 쓰고 한 줄을 비운 뒤 셋째 줄부터 본문을 쓴다. 제목 끝에는 대상 PR 번호를 괄호로 감싸서 붙인다. 예를 들어 PR 번호가 101이면 제목은 `(#101)`로 끝나야 한다. `Co-authored-by:`로 시작하는 줄은 대소문자와 앞쪽 공백에 관계없이 거절한다.
@@ -428,14 +438,14 @@ v1 답글을 보낸 뒤 판정을 보내지 못한 채 v2로 전환했다면 3.2
 | `0` | 요청한 작업이나 전송 전 검사를 마쳤다. |
 | `1` | 공개 범위나 형식 검사에 걸렸거나 머지를 보류했다. 사실 대조에서 나온 `facts_missing`도 포함한다. 머지 보류 사유는 한 줄에 하나씩 출력한다. |
 | `2` | 명령줄 인자가 잘못됐다. |
-| `3` | 조회 실패나 시작 기록 덮어쓰기 시도, 판정 직전 재확인 실패 등으로 중단했다. `merge`의 메시지 형식 오류와 머지 요청 거절도 포함한다. |
+| `3` | Bot 허용 검사 실패나 조회 실패, 시작 기록 덮어쓰기 시도, 판정 직전 재확인 실패 등으로 중단했다. `merge`의 메시지 형식 오류와 머지 요청 거절도 포함한다. |
 
 ```sh
 cd tools/publish
 python3 -B -m unittest test_asf_publish
 ```
 
-단위 테스트 180개는 GitHub와 키체인, `gh`를 모의 처리하고 임시 Git 저장소를 쓴다.
+단위 테스트 184개는 GitHub와 키체인, `gh`를 모의 처리하고 임시 Git 저장소를 쓴다. 허용하지 않은 Bot으로 실행하면 규칙을 읽기 전에 멈추는지 확인한다. `check`는 허용 목록 없이도 실행하는지 검사한다. `call`이 받는 모든 쓰기 경로에 설치 토큰 권한이 정의돼 있는지도 확인한다.
 
 이 중 두 테스트는 v2 리뷰 요약에서 접기 블록 안팎의 판정을 합쳐 요청한 ID가 한 번씩 나오는지 확인한다. `review`에서는 미충족 항목을 펼치고 `merge`에서는 이관 항목을 펼친다. 두 경우 모두 충족 항목을 접는다. 펼친 항목이나 접은 항목을 하나 빼면 `id_set_mismatch`로 차단한다. 블록 안팎에 같은 ID를 쓰면 `duplicate_id`로 차단한다.
 

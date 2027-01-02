@@ -4277,6 +4277,86 @@ class CliTest(PublishCase):
         self.assertEqual(self.run_main("sync", "claude")[0], pub.EXIT_USAGE)
         self.assertEqual(self.run_main("sync", "gemini", "--branch", "feat/x")[0], pub.EXIT_USAGE)
 
+    def test_a_bot_this_environment_may_not_act_as_stops_before_the_rules_are_read(self) -> None:
+        clean = self.tmp / "clean.md"
+        clean.write_text("깨끗한 글\n", encoding="utf-8")
+        review = self.tmp / "review.json"
+        review.write_text("{}", encoding="utf-8")
+        commands = (
+            ("comment", "codex", "12", str(clean)),
+            ("comment", "codex", "12", str(clean), "--dry-run"),
+            ("replies", "codex", "7", str(review)),
+            ("review", "codex", "7", str(review)),
+            ("review-start", "codex", "7", str(self.tmp / "start.json")),
+            ("merge", "codex", "7", str(clean), "--sha", HEAD, "--start", str(review)),
+            ("call", "codex", "PATCH", "/issues/12", "--input", str(review)),
+            ("push", "codex", "--branch", "feat/x"),
+            ("sync", "codex", "--branch", "feat/x"),
+        )
+        self.stop_following()
+        self.allow_bots("claude")
+        looked_up, listed = len(self.keychain.calls), len(self.gh.calls)
+        for argv in commands:
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(pub.Rules, "load", return_value=self.rules) as load, mock.patch.object(app, "_open", self.hub):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = pub.main(list(argv))
+            self.assertEqual((code, out.getvalue()), (pub.EXIT_STOPPED, ""), argv[0])
+            self.assertEqual(err.getvalue(), "error: this environment may not act as 'codex'; nothing was read or sent\n", argv[0])
+            load.assert_not_called()
+        self.assertEqual(self.hub.requests, [])
+        self.assertEqual(len(self.gh.calls), listed)
+        self.assertEqual(len(self.keychain.calls), looked_up)
+        self.assertFalse((self.tmp / "start.json").exists())
+
+    def test_where_two_bots_are_allowed_a_run_without_its_bot_named_stops_the_same_way(self) -> None:
+        clean = self.tmp / "clean.md"
+        clean.write_text("깨끗한 글\n", encoding="utf-8")
+        self.stop_following()
+        looked_up = len(self.keychain.calls)
+        for named in (None, "codex", "gemini"):
+            out, err = io.StringIO(), io.StringIO()
+            env = {} if named is None else {app.ACTING_ENV: named}
+            with mock.patch.dict(os.environ, env), mock.patch.object(pub.Rules, "load", return_value=self.rules) as load:
+                with mock.patch.object(app, "_open", self.hub), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = pub.main(["comment", "claude", "12", str(clean)])
+            self.assertEqual((code, out.getvalue()), (pub.EXIT_STOPPED, ""), named)
+            self.assertIn(app.ACTING_ENV, err.getvalue())
+            load.assert_not_called()
+        self.assertEqual(self.hub.requests, [])
+        self.assertEqual(len(self.keychain.calls), looked_up)
+
+    def test_checking_files_needs_no_bot(self) -> None:
+        clean = self.tmp / "clean.md"
+        clean.write_text("깨끗한 글\n", encoding="utf-8")
+        self.stop_following()
+        (app.config_dir() / app.ALLOWED_FILE).unlink()
+        self.assertEqual(self.run_main("check", str(clean))[0], pub.EXIT_OK)
+
+    def test_every_write_the_call_command_allows_has_its_permissions_written_down(self) -> None:
+        samples = {
+            r"/issues": "/issues",
+            r"/issues/\d+": "/issues/12",
+            r"/issues/\d+/comments": "/issues/12/comments",
+            r"/issues/comments/\d+": "/issues/comments/9",
+            r"/issues/\d+/labels": "/issues/12/labels",
+            r"/issues/\d+/labels/[^/?#]+": "/issues/12/labels/type:bug",
+            r"/pulls": "/pulls",
+            r"/pulls/\d+": "/pulls/7",
+            r"/pulls/comments/\d+": "/pulls/comments/9",
+            r"/pulls/\d+/reviews/\d+": "/pulls/7/reviews/3",
+            r"/labels": "/labels",
+            r"/labels/[^/?#]+": "/labels/type:bug",
+            r"/milestones": "/milestones",
+            r"/milestones/\d+": "/milestones/3",
+        }
+        for method, pattern in pub._CALL_PATHS:
+            path = samples[pattern]
+            self.assertTrue(re.fullmatch(pattern, path), pattern)
+            wanted = app.needs(method, f"/repos/{app.REPO}{path}")
+            self.assertIn("write", wanted.values(), f"{method} {pattern}")
+            self.assertNotIn("contents", wanted, f"{method} {pattern}")
+
     def test_exit_codes_tell_caught_from_stopped(self) -> None:
         clean, dirty = self.tmp / "clean.md", self.tmp / "dirty.md"
         clean.write_text("깨끗한 글\n", encoding="utf-8")
